@@ -3,788 +3,695 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MAXXENDATA Liquid Glass Studio</title>
+  <title>MAXXENDATA Customization OS Studio</title>
   <style>
     :root {
       --primary: #00E5C3;
       --secondary: #38BDF8;
-      --surface-tint: #0B1117;
-      --glass-intensity: 0.78;
-      --blur-intensity: 0.85;
-      --radius: 20px;
-      --bg-base: #080E14;
-      --card-bg: rgba(18, 28, 38, 0.52);
-      --card-border: rgba(255, 255, 255, 0.18);
+      --accent: #A78BFA;
+      --bg-color: #0B1117;
+      --surface-color: #131B24;
       --text-primary: #F8FAFC;
       --text-secondary: #94A3B8;
+      --border-color: rgba(255, 255, 255, 0.18);
+      --glass-intensity: 0.78;
+      --surface-opacity: 0.68;
+      --blur-intensity: 0.85;
+      --radius: 20px;
+      --btn-radius: 14px;
       --blur-px: 26px;
+      --grad-angle: 135deg;
+      --font-scale: 1;
       --mx: 50%;
-      --my: 20%;
+      --my: 15%;
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
-      margin: 0;
-      padding: 0;
-      min-height: 100%;
+      margin: 0; padding: 0; min-height: 100%;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-      background: var(--bg-base);
-      color: var(--text-primary);
+      background: var(--bg-color); color: var(--text-primary);
       overflow-x: hidden;
     }
 
-    /* Animated VisionOS Ambient Mesh */
-    .ambient-canvas {
-      position: fixed;
-      inset: 0;
-      z-index: 0;
-      overflow: hidden;
-      background: radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--primary) 18%, var(--bg-base)), var(--bg-base) 65%);
-      transition: background 0.35s ease;
+    .ambient-bg {
+      position: fixed; inset: 0; z-index: 0; overflow: hidden;
+      background: var(--bg-color); transition: background 0.25s ease;
     }
-
     .orb {
-      position: absolute;
-      border-radius: 50%;
-      filter: blur(58px);
-      opacity: calc(0.28 + var(--glass-intensity) * 0.36);
-      pointer-events: none;
-      will-change: transform;
-      animation: floatOrb 14s ease-in-out infinite alternate;
+      position: absolute; border-radius: 50%; filter: blur(56px); pointer-events: none;
+      opacity: calc(0.18 + var(--glass-intensity) * 0.36);
+      animation: drift 16s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 280px; height: 280px; top: -80px; left: -60px; background: radial-gradient(circle, var(--primary), transparent 72%); }
+    .orb-2 { width: 260px; height: 260px; top: 34%; right: -80px; background: radial-gradient(circle, var(--secondary), transparent 72%); animation-delay: -5s; }
+    .orb-3 { width: 230px; height: 230px; bottom: -50px; left: 16%; background: radial-gradient(circle, var(--accent), transparent 72%); animation-delay: -10s; }
+    @keyframes drift { 0% { transform: translate3d(0,0,0) scale(1); } 100% { transform: translate3d(16px,22px,0) scale(1.08); } }
+
+    .shell {
+      position: relative; z-index: 1; max-width: 600px; margin: 0 auto;
+      padding: 12px 14px 110px; display: flex; flex-direction: column; gap: 12px;
     }
 
-    .orb-1 {
-      width: 290px;
-      height: 290px;
-      top: -80px;
-      left: -60px;
-      background: radial-gradient(circle, var(--primary), transparent 72%);
-    }
-
-    .orb-2 {
-      width: 270px;
-      height: 270px;
-      top: 32%;
-      right: -85px;
-      background: radial-gradient(circle, var(--secondary), transparent 72%);
-      animation-delay: -5s;
-    }
-
-    .orb-3 {
-      width: 240px;
-      height: 240px;
-      bottom: -60px;
-      left: 15%;
-      background: radial-gradient(circle, color-mix(in srgb, var(--primary) 55%, var(--secondary)), transparent 72%);
-      animation-delay: -9s;
-    }
-
-    @keyframes floatOrb {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      100% { transform: translate3d(18px, 24px, 0) scale(1.09); }
-    }
-
-    .studio-shell {
-      position: relative;
-      z-index: 1;
-      max-width: 560px;
-      margin: 0 auto;
-      padding: 14px 16px 112px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    /* Apple Liquid Glass Card */
     .glass-card {
       position: relative;
-      background: var(--card-bg);
+      background: color-mix(in srgb, var(--surface-color) calc(var(--surface-opacity) * 100%), transparent);
       backdrop-filter: blur(var(--blur-px)) saturate(185%);
       -webkit-backdrop-filter: blur(var(--blur-px)) saturate(185%);
       border-radius: var(--radius);
-      border: 1px solid var(--card-border);
-      box-shadow:
-        0 18px 40px -16px rgba(0, 0, 0, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.32),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-      padding: 16px;
-      transition: border-radius 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 18px 36px -18px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.28);
+      padding: 14px;
       overflow: hidden;
     }
-
     .glass-card::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: radial-gradient(
-        340px circle at var(--mx) var(--my),
-        rgba(255, 255, 255, 0.14),
-        transparent 60%
-      );
-      opacity: calc(0.45 + var(--glass-intensity) * 0.45);
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(300px circle at var(--mx) var(--my), rgba(255,255,255,0.10), transparent 60%);
     }
 
-    .section-title {
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--text-secondary);
-      margin: 0 0 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+    .sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary);
+    }
+    .mini-reset {
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+      color: var(--text-secondary); border-radius: 999px; padding: 3px 9px;
+      font-size: 10px; font-weight: 600; cursor: pointer;
     }
 
-    /* Live Mini App Glass Preview */
-    .preview-card {
-      padding: 16px;
-      transform-style: preserve-3d;
-      transition: transform 0.18s ease-out, border-radius 0.2s ease;
+    /* Live Preview Card */
+    .preview-banner {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
     }
-
-    .preview-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 12px;
+    .preview-badge {
+      padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: color-mix(in srgb, var(--primary) 22%, transparent);
+      color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
     }
-
-    .preview-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+    .preview-grid {
+      display: grid; gap: 6px; margin-bottom: 10px;
     }
-
-    .preview-orb-badge {
-      width: 34px;
-      height: 34px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, var(--primary), var(--secondary));
-      box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 42%, transparent);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 14px;
-      color: #071018;
-    }
-
-    .preview-tiles {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
     .preview-tile {
-      height: 54px;
-      border-radius: calc(var(--radius) * 0.62);
-      background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 24%, rgba(255,255,255,0.06)), color-mix(in srgb, var(--secondary) 16%, rgba(255,255,255,0.02)));
-      border: 1px solid rgba(255,255,255,0.16);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 7px 8px;
-      font-size: 10px;
-      font-weight: 600;
+      height: 44px; border-radius: calc(var(--radius) * 0.55);
+      background: linear-gradient(var(--grad-angle), color-mix(in srgb, var(--primary) 24%, rgba(255,255,255,0.05)), color-mix(in srgb, var(--secondary) 16%, rgba(255,255,255,0.02)));
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 6px 8px; display: flex; align-items: center; justify-content: space-between;
+      font-size: calc(10px * var(--font-scale)); font-weight: 600;
+    }
+    .preview-btn {
+      padding: 8px 14px; border-radius: var(--btn-radius); border: none;
+      background: linear-gradient(var(--grad-angle), var(--primary), var(--secondary));
+      color: #06121A; font-weight: 800; font-size: 12px;
     }
 
-    .shield-dots {
-      display: flex;
-      gap: 4px;
-      align-self: flex-end;
+    /* Category Pills */
+    .cat-strip {
+      display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px;
+      scrollbar-width: none;
+    }
+    .cat-strip::-webkit-scrollbar { display: none; }
+    .cat-pill {
+      flex-shrink: 0; border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06); color: var(--text-secondary);
+      border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700;
+      cursor: pointer; transition: all 0.18s ease;
+    }
+    .cat-pill.active {
+      background: linear-gradient(var(--grad-angle), var(--primary), var(--secondary));
+      color: #06121A; border-color: transparent;
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 35%, transparent);
     }
 
-    .shield-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--primary);
-      box-shadow: 0 0 8px var(--primary);
-    }
+    .tab-panel { display: none; flex-direction: column; gap: 12px; }
+    .tab-panel.active { display: flex; }
 
-    .shield-dot.sec {
-      background: var(--secondary);
-      box-shadow: 0 0 8px var(--secondary);
+    /* Pills & Segmented */
+    .pill-row { display: grid; gap: 6px; }
+    .cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .cols-4 { grid-template-columns: repeat(4, 1fr); }
+    .opt-btn {
+      padding: 8px 6px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.05); color: var(--text-secondary);
+      font-size: 11px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
     }
-
-    .preview-dock {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+    .opt-btn.active {
+      background: rgba(255,255,255,0.16); color: var(--text-primary);
+      border-color: var(--primary);
     }
+    .swatch-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.6); }
 
-    .preview-pill-btn {
-      padding: 7px 14px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      background: linear-gradient(135deg, var(--primary), var(--secondary));
-      color: #06121A;
-      border: none;
-      box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 40%, transparent);
-    }
-
-    /* Segmented Liquid Tabs */
-    .segmented {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      padding: 5px;
-      border-radius: 16px;
-      background: rgba(0, 0, 0, 0.24);
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      margin-bottom: 14px;
-    }
-
-    .seg-btn {
-      border: none;
-      border-radius: 12px;
-      padding: 9px 6px;
-      background: transparent;
-      color: var(--text-secondary);
-      font-size: 12px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      cursor: pointer;
-      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .seg-btn.active {
-      background: rgba(255, 255, 255, 0.16);
-      color: var(--text-primary);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 4px 12px rgba(0,0,0,0.25);
-    }
-
-    .swatch-mini {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      border: 1px solid rgba(255,255,255,0.6);
-      flex-shrink: 0;
-    }
-
-    /* Interactive HTML5 Color Wheel */
-    .wheel-stage {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 4px 0 8px;
-    }
-
+    /* Wheel */
+    .wheel-center { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 10px 0; }
     .wheel-wrap {
-      position: relative;
-      width: 248px;
-      height: 248px;
-      touch-action: none;
-      border-radius: 50%;
-      padding: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      box-shadow:
-        0 18px 36px rgba(0, 0, 0, 0.45),
-        inset 0 2px 6px rgba(255, 255, 255, 0.22);
+      position: relative; width: 224px; height: 224px; border-radius: 50%; padding: 5px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); touch-action: none;
     }
-
-    #colorWheel {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      display: block;
-      cursor: crosshair;
-      touch-action: none;
-    }
-
+    #colorWheel { width: 100%; height: 100%; border-radius: 50%; display: block; touch-action: none; }
     .wheel-cursor {
-      position: absolute;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: 3px solid #FFFFFF;
-      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45), 0 6px 16px rgba(0, 0, 0, 0.55);
-      transform: translate(-50%, -50%);
-      pointer-events: none;
-      transition: transform 0.06s linear;
+      position: absolute; width: 24px; height: 24px; border-radius: 50%;
+      border: 3px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+      transform: translate(-50%,-50%); pointer-events: none;
     }
 
-    .wheel-loupe {
-      position: absolute;
-      top: -42px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: rgba(15, 23, 34, 0.86);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      font-weight: 700;
-      color: #fff;
-      opacity: 0;
-      transform: translateY(6px) scale(0.95);
-      transition: opacity 0.16s ease, transform 0.16s ease;
-      pointer-events: none;
+    .color-inputs {
+      display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 6px; width: 100%;
     }
-
-    .wheel-loupe.visible {
-      opacity: 1;
-      transform: translateY(0) scale(1);
+    .mini-field {
+      background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px;
     }
-
-    .hex-bar {
-      width: 100%;
-      margin-top: 14px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .hex-input-wrap {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 14px;
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-    }
-
-    .hex-preview-dot {
-      width: 20px;
-      height: 20px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.45);
-      flex-shrink: 0;
-    }
-
-    .hex-input {
-      background: transparent;
-      border: none;
-      outline: none;
-      color: var(--text-primary);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 14px;
-      font-weight: 700;
-      width: 100%;
+    .mini-field label { font-size: 9px; color: var(--text-secondary); text-transform: uppercase; font-weight: 700; }
+    .mini-field input {
+      width: 100%; border: none; outline: none; background: transparent;
+      color: var(--text-primary); font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700;
       user-select: text;
     }
 
-    .chip-toggle {
-      padding: 9px 12px;
-      border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text-primary);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .chip-toggle.on {
-      background: color-mix(in srgb, var(--primary) 26%, rgba(255,255,255,0.1));
-      border-color: color-mix(in srgb, var(--primary) 65%, white);
-    }
-
-    /* Tactile Glass Sliders */
-    .slider-group {
-      display: flex;
-      flex-direction: column;
-      gap: 13px;
-    }
-
-    .slider-row {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .slider-head {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      font-weight: 600;
-    }
-
-    .slider-val {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: var(--primary);
-    }
-
+    /* Sliders */
+    .slider-row { display: flex; flex-direction: column; gap: 5px; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; }
+    .slider-val { font-family: ui-monospace, monospace; color: var(--primary); font-size: 11px; }
     input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      outline: none;
+      -webkit-appearance: none; appearance: none; width: 100%; height: 10px;
+      border-radius: 999px; background: rgba(255,255,255,0.14); outline: none;
     }
-
     input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: #FFFFFF;
-      border: 2.5px solid var(--primary);
-      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
-      cursor: pointer;
+      -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+      background: #fff; border: 2.5px solid var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.45);
     }
 
-    /* Mode & Presets */
-    .mode-pills {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 14px;
+    /* Switch Row */
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .switch-row:last-child { border-bottom: none; }
+    .switch-title { font-size: 13px; font-weight: 600; }
+    .switch-sub { font-size: 11px; color: var(--text-secondary); }
+    .toggle-pill {
+      width: 46px; height: 26px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.12); position: relative; cursor: pointer; flex-shrink: 0;
+      transition: background 0.2s ease;
+    }
+    .toggle-pill.on { background: var(--primary); border-color: transparent; }
+    .toggle-knob {
+      width: 20px; height: 20px; border-radius: 50%; background: #fff;
+      position: absolute; top: 2px; left: 2px; transition: transform 0.2s ease;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .toggle-pill.on .toggle-knob { transform: translateX(20px); }
+
+    /* Reorder List */
+    .order-list { display: flex; flex-direction: column; gap: 6px; }
+    .order-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 12px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      font-size: 12px; font-weight: 600;
+    }
+    .order-actions { display: flex; gap: 5px; align-items: center; }
+    .icon-mini {
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08);
+      color: var(--text-primary); border-radius: 8px; padding: 4px 8px; font-size: 11px; cursor: pointer;
     }
 
-    .mode-pill {
-      padding: 9px;
-      border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--text-secondary);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+    /* Profiles & JSON */
+    .profile-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px; border-radius: 14px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+    }
+    .profile-card.active { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, rgba(255,255,255,0.05)); }
+    textarea, .text-input {
+      width: 100%; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(0,0,0,0.28); color: var(--text-primary);
+      padding: 9px 10px; font-size: 12px; font-family: ui-monospace, monospace;
+      outline: none; user-select: text;
     }
 
-    .mode-pill.active {
-      background: rgba(255, 255, 255, 0.18);
-      color: var(--text-primary);
-      border-color: var(--primary);
-    }
-
-    .presets-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-
-    .preset-card {
-      padding: 10px 8px;
-      border-radius: 15px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      color: var(--text-primary);
-      font-size: 11px;
-      font-weight: 600;
-      transition: transform 0.15s ease, border-color 0.2s ease;
-    }
-
-    .preset-card:active {
-      transform: scale(0.95);
-    }
-
-    .preset-dual-dot {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(255,255,255,0.55);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
-    }
-
-    /* Bottom Floating Liquid Action Dock */
+    /* Sticky Bottom Action Bar */
     .bottom-dock {
-      position: fixed;
-      left: 14px;
-      right: 14px;
-      bottom: 14px;
-      max-width: 532px;
-      margin: 0 auto;
-      z-index: 20;
-      display: flex;
-      gap: 10px;
-      padding: 10px;
-      border-radius: 24px;
-      background: rgba(12, 19, 28, 0.72);
-      backdrop-filter: blur(28px) saturate(190%);
-      -webkit-backdrop-filter: blur(28px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.28);
+      position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 576px; margin: 0 auto; z-index: 30;
+      display: flex; gap: 8px; padding: 9px; border-radius: 24px;
+      background: rgba(12, 18, 26, 0.80);
+      backdrop-filter: blur(26px) saturate(185%); -webkit-backdrop-filter: blur(26px) saturate(185%);
+      border: 1px solid rgba(255,255,255,0.20); box-shadow: 0 18px 36px rgba(0,0,0,0.65);
     }
-
-    .btn-glass-secondary {
-      padding: 13px 16px;
-      border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.09);
-      color: var(--text-primary);
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
+    .btn-sec {
+      padding: 12px 12px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08); color: var(--text-primary); font-size: 12px; font-weight: 700; cursor: pointer;
     }
-
-    .btn-glass-primary {
-      flex: 1;
-      padding: 13px 18px;
-      border-radius: 16px;
-      border: none;
-      background: linear-gradient(135deg, var(--primary), var(--secondary));
-      color: #06121A;
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.01em;
-      box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 42%, transparent);
-      cursor: pointer;
-      transition: transform 0.14s ease;
-    }
-
-    .btn-glass-primary:active, .btn-glass-secondary:active {
-      transform: scale(0.97);
+    .btn-sec:disabled { opacity: 0.35; }
+    .btn-prim {
+      flex: 1; padding: 12px 16px; border-radius: 15px; border: none;
+      background: linear-gradient(var(--grad-angle), var(--primary), var(--secondary));
+      color: #06121A; font-size: 13px; font-weight: 800; cursor: pointer;
     }
 
     body.light-mode {
-      --bg-base: #EAF1F8;
-      --card-bg: rgba(255, 255, 255, 0.62);
-      --card-border: rgba(255, 255, 255, 0.85);
+      --bg-color: #EAF2FA;
+      --surface-color: #FFFFFF;
       --text-primary: #0B1522;
       --text-secondary: #475569;
+      --border-color: rgba(255,255,255,0.85);
     }
-
-    body.light-mode .bottom-dock {
-      background: rgba(245, 249, 255, 0.82);
-      border-color: rgba(255, 255, 255, 0.9);
-    }
-
-    body.light-mode .segmented,
-    body.light-mode .hex-input-wrap {
-      background: rgba(15, 23, 42, 0.08);
-    }
+    body.light-mode .bottom-dock { background: rgba(244,248,255,0.88); }
   </style>
 </head>
 <body>
-  <div class="ambient-canvas">
+  <div class="ambient-bg">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
     <div class="orb orb-3"></div>
   </div>
 
-  <main class="studio-shell">
-    <!-- Live Interactive Liquid Glass Preview -->
-    <section class="glass-card preview-card" id="previewCard">
-      <div class="section-title">
-        <span>Apple Liquid Glass Preview</span>
-        <span id="liveModeBadge">DARK GLASS</span>
+  <main class="shell">
+    <!-- Live Preview Header -->
+    <section class="glass-card" id="livePreviewCard">
+      <div class="preview-banner">
+        <div>
+          <div style="font-weight:800;font-size:14px;">MAXXENDATA Live OS Preview</div>
+          <div style="font-size:11px;color:var(--text-secondary);" id="previewMeta">dark • bottom nav • 3 cols • 20dp</div>
+        </div>
+        <span class="preview-badge" id="previewHexBadge">#00E5C3</span>
       </div>
-      <div class="preview-header">
-        <div class="preview-brand">
-          <div class="preview-orb-badge">M</div>
-          <div>
-            <div style="font-weight: 700; font-size: 15px;">MAXXENDATA Vault</div>
-            <div style="font-size: 11px; color: var(--text-secondary);">3-Shield AES-256-GCM • Live Theme</div>
-          </div>
-        </div>
-        <span class="chip-toggle on" style="padding: 5px 10px; font-size: 11px;" id="previewBadgeHex">#00E5C3</span>
-      </div>
-      <div class="preview-tiles">
-        <div class="preview-tile">
-          <span>IMG_4092</span>
-          <div class="shield-dots"><span class="shield-dot"></span><span class="shield-dot sec"></span></div>
-        </div>
-        <div class="preview-tile">
-          <span>VID_0814</span>
-          <div class="shield-dots"><span class="shield-dot"></span><span class="shield-dot sec"></span></div>
-        </div>
-        <div class="preview-tile">
-          <span>RAW_2109</span>
-          <div class="shield-dots"><span class="shield-dot"></span><span class="shield-dot sec"></span></div>
-        </div>
-      </div>
-      <div class="preview-dock">
-        <span style="font-size: 11px; color: var(--text-secondary);" id="previewGlassReadout">Glass 78% • Blur 85% • 20dp</span>
-        <button class="preview-pill-btn" type="button" onclick="randomizeHarmony()">Sparkle</button>
+      <div class="preview-grid" id="previewGrid"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <span style="font-size:11px;color:var(--text-secondary);" id="previewTypoBadge">Space Grotesk • 100%</span>
+        <button class="preview-btn" type="button" onclick="randomizeColors()">Sparkle</button>
       </div>
     </section>
 
-    <!-- Interactive HTML5 Colour Wheel Card -->
-    <section class="glass-card">
-      <div class="section-title">
-        <span>Interactive Colour Wheel</span>
-        <span id="activeTargetLabel">Editing Primary</span>
-      </div>
+    <!-- Category Pills -->
+    <nav class="cat-strip" id="catStrip">
+      <button class="cat-pill active" onclick="openTab('colors', this)">Colors & Glass</button>
+      <button class="cat-pill" onclick="openTab('layout', this)">Layout & Widgets</button>
+      <button class="cat-pill" onclick="openTab('typography', this)">Typography</button>
+      <button class="cat-pill" onclick="openTab('components', this)">Components</button>
+      <button class="cat-pill" onclick="openTab('motion', this)">Motion & Access</button>
+      <button class="cat-pill" onclick="openTab('profiles', this)">Profiles & JSON</button>
+    </nav>
 
-      <div class="segmented">
-        <button class="seg-btn active" data-target="primary" onclick="selectTarget('primary')">
-          <span class="swatch-mini" id="dotPrimary"></span> Primary
-        </button>
-        <button class="seg-btn" data-target="secondary" onclick="selectTarget('secondary')">
-          <span class="swatch-mini" id="dotSecondary"></span> Secondary
-        </button>
-        <button class="seg-btn" data-target="surfaceTint" onclick="selectTarget('surfaceTint')">
-          <span class="swatch-mini" id="dotSurface"></span> Glass Tint
-        </button>
-      </div>
-
-      <div class="wheel-stage">
-        <div class="wheel-loupe" id="wheelLoupe">#00E5C3</div>
-        <div class="wheel-wrap" id="wheelWrap">
-          <canvas id="colorWheel"></canvas>
-          <div class="wheel-cursor" id="wheelCursor"></div>
+    <!-- TAB 1: COLORS & GLASS -->
+    <section class="tab-panel active" id="tab-colors">
+      <div class="glass-card">
+        <div class="sec-head">
+          <span>Appearance Mode</span>
+          <button class="mini-reset" onclick="resetCat('colors')">Reset Colors</button>
+        </div>
+        <div class="pill-row cols-4" style="margin-bottom:12px;">
+          <button class="opt-btn" data-mode="light" onclick="setCfg('appearanceMode','light')">Light</button>
+          <button class="opt-btn" data-mode="dark" onclick="setCfg('appearanceMode','dark')">Dark</button>
+          <button class="opt-btn" data-mode="amoled" onclick="setCfg('appearanceMode','amoled')">AMOLED</button>
+          <button class="opt-btn" data-mode="system" onclick="setCfg('appearanceMode','system')">System</button>
         </div>
 
-        <div class="hex-bar">
-          <div class="hex-input-wrap">
-            <span class="hex-preview-dot" id="hexDot"></span>
-            <input class="hex-input" id="hexInput" maxlength="7" value="#00E5C3" aria-label="Hex Color Code" />
+        <div class="sec-head"><span>Color Target</span><span id="targetName">Primary Accent</span></div>
+        <div class="pill-row cols-3" style="margin-bottom:6px;">
+          <button class="opt-btn active" data-ct="primaryHex" onclick="selectColorTarget('primaryHex')"><span class="swatch-dot" id="swPrimary"></span>Primary</button>
+          <button class="opt-btn" data-ct="secondaryHex" onclick="selectColorTarget('secondaryHex')"><span class="swatch-dot" id="swSecondary"></span>Secondary</button>
+          <button class="opt-btn" data-ct="accentHex" onclick="selectColorTarget('accentHex')"><span class="swatch-dot" id="swAccent"></span>Accent</button>
+        </div>
+        <div class="pill-row cols-4">
+          <button class="opt-btn" data-ct="backgroundHex" onclick="selectColorTarget('backgroundHex')">Bg</button>
+          <button class="opt-btn" data-ct="surfaceHex" onclick="selectColorTarget('surfaceHex')">Surface</button>
+          <button class="opt-btn" data-ct="textPrimaryHex" onclick="selectColorTarget('textPrimaryHex')">Text</button>
+          <button class="opt-btn" data-ct="borderHex" onclick="selectColorTarget('borderHex')">Border</button>
+        </div>
+
+        <div class="wheel-center">
+          <div class="wheel-wrap" id="wheelWrap">
+            <canvas id="colorWheel"></canvas>
+            <div class="wheel-cursor" id="wheelCursor"></div>
           </div>
-          <button class="chip-toggle on" id="harmonyBtn" type="button" onclick="toggleHarmony()">Auto Harmony</button>
+
+          <div class="color-inputs">
+            <div class="mini-field"><label>HEX</label><input id="inHex" maxlength="7" value="#00E5C3" /></div>
+            <div class="mini-field"><label>RGB</label><input id="inRgb" value="0,229,195" /></div>
+            <div class="mini-field"><label>HSL</label><input id="inHsl" value="171,100,45" /></div>
+            <button class="opt-btn" onclick="setAutoTarget()" title="Auto contrast">Auto</button>
+          </div>
+        </div>
+
+        <div class="slider-row" style="margin-top:8px;">
+          <div class="slider-head"><span>Wheel Luminance</span><span class="slider-val" id="vVal">90%</span></div>
+          <input type="range" id="sVal" min="10" max="100" value="90" />
         </div>
       </div>
-    </section>
 
-    <!-- Frosted Glass Sliders & Appearance Mode -->
-    <section class="glass-card">
-      <div class="section-title">
-        <span>Liquid Glass Physics</span>
-        <span>Customize Anything</span>
-      </div>
-
-      <div class="mode-pills">
-        <button class="mode-pill active" id="modeDark" onclick="setDarkMode('dark')">Dark Glass</button>
-        <button class="mode-pill" id="modeLight" onclick="setDarkMode('light')">Glacier Light</button>
-        <button class="mode-pill" id="modeSystem" onclick="setDarkMode('system')">System Auto</button>
-      </div>
-
-      <div class="slider-group">
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="sec-head"><span>Liquid Glass & Gradients</span></div>
+        <div class="switch-row">
+          <div><div class="switch-title">Dynamic Ambient Gradients</div><div class="switch-sub">Luminous radial orbs & sheen lines</div></div>
+          <div class="toggle-pill on" id="tGrad" onclick="toggleBool('gradientEnabled')"><div class="toggle-knob"></div></div>
+        </div>
         <div class="slider-row">
-          <div class="slider-head">
-            <span>Wheel Brightness / Luminance</span>
-            <span class="slider-val" id="valBrightness">90%</span>
-          </div>
-          <input type="range" id="brightnessSlider" min="10" max="100" value="90" />
+          <div class="slider-head"><span>Gradient Angle</span><span class="slider-val" id="vGradAngle">135°</span></div>
+          <input type="range" id="sGradAngle" min="0" max="360" value="135" oninput="setNum('gradientAngleDeg', this.value)" />
         </div>
-
         <div class="slider-row">
-          <div class="slider-head">
-            <span>Frosted Glass Translucency</span>
-            <span class="slider-val" id="valGlass">78%</span>
-          </div>
-          <input type="range" id="glassSlider" min="0" max="100" value="78" />
+          <div class="slider-head"><span>Frosted Glass Intensity</span><span class="slider-val" id="vGlass">78%</span></div>
+          <input type="range" id="sGlass" min="0" max="100" value="78" oninput="setFloat('glassIntensity', this.value/100)" />
         </div>
-
         <div class="slider-row">
-          <div class="slider-head">
-            <span>Aura Diffusion & Blur</span>
-            <span class="slider-val" id="valBlur">85%</span>
-          </div>
-          <input type="range" id="blurSlider" min="0" max="100" value="85" />
+          <div class="slider-head"><span>Surface Opacity</span><span class="slider-val" id="vOpacity">68%</span></div>
+          <input type="range" id="sOpacity" min="35" max="100" value="68" oninput="setFloat('surfaceOpacity', this.value/100)" />
         </div>
-
         <div class="slider-row">
-          <div class="slider-head">
-            <span>Corner Squircle Radius</span>
-            <span class="slider-val" id="valRadius">20dp</span>
-          </div>
-          <input type="range" id="radiusSlider" min="10" max="28" value="20" />
+          <div class="slider-head"><span>Aura Blur Strength</span><span class="slider-val" id="vBlur">85%</span></div>
+          <input type="range" id="sBlur" min="0" max="100" value="85" oninput="setFloat('blurIntensity', this.value/100)" />
         </div>
       </div>
     </section>
 
-    <!-- Curated Apple Glass Presets -->
-    <section class="glass-card">
-      <div class="section-title">
-        <span>Curated Presets</span>
-        <span>1-Tap Moods</span>
+    <!-- TAB 2: LAYOUT & WIDGETS -->
+    <section class="tab-panel" id="tab-layout">
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="sec-head">
+          <span>Navigation & Header</span>
+          <button class="mini-reset" onclick="resetCat('layout')">Reset Layout</button>
+        </div>
+        <div class="pill-row cols-4">
+          <button class="opt-btn" data-navpos="bottom" onclick="setCfg('navPosition','bottom')">Bottom</button>
+          <button class="opt-btn" data-navpos="floating_pill" onclick="setCfg('navPosition','floating_pill')">Float Dock</button>
+          <button class="opt-btn" data-navpos="top" onclick="setCfg('navPosition','top')">Top Bar</button>
+          <button class="opt-btn" data-navpos="left_rail" onclick="setCfg('navPosition','left_rail')">Side Rail</button>
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Show Navigation Tab Labels</div><div class="switch-sub">Hide for ultra-clean icon dock</div></div>
+          <div class="toggle-pill on" id="tNavLabels" onclick="toggleBool('navShowLabels')"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="sec-head" style="margin-bottom:0;"><span>Header Style</span></div>
+        <div class="pill-row cols-4">
+          <button class="opt-btn" data-hdr="standard" onclick="setCfg('headerStyle','standard')">Standard</button>
+          <button class="opt-btn" data-hdr="compact" onclick="setCfg('headerStyle','compact')">Compact</button>
+          <button class="opt-btn" data-hdr="minimal" onclick="setCfg('headerStyle','minimal')">Minimal</button>
+          <button class="opt-btn" data-hdr="hidden" onclick="setCfg('headerStyle','hidden')">Hidden</button>
+        </div>
       </div>
-      <div class="presets-grid" id="presetsGrid"></div>
+
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="sec-head"><span>Timeline Grid & Spacing</span></div>
+        <div class="pill-row cols-2">
+          <button class="opt-btn" data-tlayout="grid" onclick="setCfg('timelineLayoutMode','grid')">Photo Grid</button>
+          <button class="opt-btn" data-tlayout="list" onclick="setCfg('timelineLayoutMode','list')">Detailed List</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Grid Columns</span><span class="slider-val" id="vCols">3</span></div>
+          <input type="range" id="sCols" min="2" max="5" value="3" oninput="setNum('timelineGridColumns', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Item Gap Spacing</span><span class="slider-val" id="vItemGap">6dp</span></div>
+          <input type="range" id="sItemGap" min="2" max="16" value="6" oninput="setNum('timelineItemSpacingDp', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Screen Edge Padding</span><span class="slider-val" id="vPad">16dp</span></div>
+          <input type="range" id="sPad" min="6" max="28" value="16" oninput="setNum('screenPaddingDp', this.value)" />
+        </div>
+        <div class="sec-head" style="margin-bottom:0;"><span>Content Density</span></div>
+        <div class="pill-row cols-3">
+          <button class="opt-btn" data-dens="compact" onclick="setCfg('contentDensity','compact')">Compact</button>
+          <button class="opt-btn" data-dens="comfortable" onclick="setCfg('contentDensity','comfortable')">Comfort</button>
+          <button class="opt-btn" data-dens="spacious" onclick="setCfg('contentDensity','spacious')">Spacious</button>
+        </div>
+      </div>
+
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sec-head"><span>Reorder Tabs & Dashboard Widgets</span></div>
+        <div style="font-size:11px;color:var(--text-secondary);">Navigation Tab Order</div>
+        <div class="order-list" id="navOrderList"></div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Backup Screen Widgets (Order & Visibility)</div>
+        <div class="order-list" id="backupOrderList"></div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">Timeline Element Visibility</div>
+        <div id="timelineVisList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TYPOGRAPHY -->
+    <section class="tab-panel" id="tab-typography">
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="sec-head">
+          <span>Font Family & Scaling</span>
+          <button class="mini-reset" onclick="resetCat('typography')">Reset Type</button>
+        </div>
+        <div class="pill-row cols-3">
+          <button class="opt-btn" data-font="space_grotesk" onclick="setCfg('fontFamily','space_grotesk')">Space Grotesk</button>
+          <button class="opt-btn" data-font="inter" onclick="setCfg('fontFamily','inter')">Inter UI</button>
+          <button class="opt-btn" data-font="jetbrains_mono" onclick="setCfg('fontFamily','jetbrains_mono')">Mono Tech</button>
+        </div>
+        <div class="pill-row cols-2">
+          <button class="opt-btn" data-font="system" onclick="setCfg('fontFamily','system')">System Sans</button>
+          <button class="opt-btn" data-font="serif" onclick="setCfg('fontFamily','serif')">Editorial Serif</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Global Font Scale</span><span class="slider-val" id="vFScale">100%</span></div>
+          <input type="range" id="sFScale" min="80" max="135" value="100" oninput="setFloat('fontScale', this.value/100)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Font Weight Shift</span><span class="slider-val" id="vFWeight">0</span></div>
+          <input type="range" id="sFWeight" min="-100" max="200" step="50" value="0" oninput="setNum('fontWeightShift', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Line Height Multiplier</span><span class="slider-val" id="vLH">100%</span></div>
+          <input type="range" id="sLH" min="85" max="140" value="100" oninput="setFloat('lineHeightScale', this.value/100)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Letter Spacing</span><span class="slider-val" id="vLS">0.0sp</span></div>
+          <input type="range" id="sLS" min="-5" max="25" value="0" oninput="setFloat('letterSpacingSp', this.value/10)" />
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Uppercase Section Headings</div><div class="switch-sub">Tactical precision labels across screens</div></div>
+          <div class="toggle-pill" id="tUpper" onclick="toggleBool('headingUppercase')"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="sec-head" style="margin-bottom:0;"><span>Button Font Weight</span></div>
+        <div class="pill-row cols-3">
+          <button class="opt-btn" data-bw="normal" onclick="setCfg('buttonFontWeight','normal')">Regular</button>
+          <button class="opt-btn" data-bw="semibold" onclick="setCfg('buttonFontWeight','semibold')">Semibold</button>
+          <button class="opt-btn" data-bw="bold" onclick="setCfg('buttonFontWeight','bold')">Bold</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMPONENTS -->
+    <section class="tab-panel" id="tab-components">
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="sec-head">
+          <span>Cards, Buttons & Badges</span>
+          <button class="mini-reset" onclick="resetCat('components')">Reset Style</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Card Squircle Corner Radius</span><span class="slider-val" id="vCRad">20dp</span></div>
+          <input type="range" id="sCRad" min="4" max="28" value="20" oninput="setNum('cornerRadiusDp', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Button Corner Radius</span><span class="slider-val" id="vBRad">14dp</span></div>
+          <input type="range" id="sBRad" min="4" max="28" value="14" oninput="setNum('buttonRadiusDp', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Button Height</span><span class="slider-val" id="vBH">48dp</span></div>
+          <input type="range" id="sBH" min="40" max="60" value="48" oninput="setNum('buttonHeightDp', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Card Shadow Elevation</span><span class="slider-val" id="vElev">6dp</span></div>
+          <input type="range" id="sElev" min="0" max="16" value="6" oninput="setNum('cardElevationDp', this.value)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Glass Rim Border Width</span><span class="slider-val" id="vBW">1.0dp</span></div>
+          <input type="range" id="sBW" min="0" max="25" value="10" oninput="setFloat('borderWidthDp', this.value/10)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Component Size Scale</span><span class="slider-val" id="vCScale">100%</span></div>
+          <input type="range" id="sCScale" min="85" max="120" value="100" oninput="setFloat('componentScale', this.value/100)" />
+        </div>
+        <div class="sec-head" style="margin-bottom:0;"><span>Icon & Badge Styles</span></div>
+        <div class="pill-row cols-2">
+          <button class="opt-btn" data-icon="filled" onclick="setCfg('iconStyle','filled')">Filled Icons</button>
+          <button class="opt-btn" data-icon="outlined" onclick="setCfg('iconStyle','outlined')">Outlined Icons</button>
+        </div>
+        <div class="pill-row cols-3">
+          <button class="opt-btn" data-badge="pill" onclick="setCfg('badgeStyle','pill')">Pill Badges</button>
+          <button class="opt-btn" data-badge="square" onclick="setCfg('badgeStyle','square')">Square</button>
+          <button class="opt-btn" data-badge="minimal" onclick="setCfg('badgeStyle','minimal')">Sharp</button>
+        </div>
+        <div class="pill-row cols-2">
+          <button class="opt-btn" data-prog="bar" onclick="setCfg('progressStyle','bar')">Thick Progress</button>
+          <button class="opt-btn" data-prog="thin_glow" onclick="setCfg('progressStyle','thin_glow')">Thin Hairline</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MOTION & ACCESSIBILITY -->
+    <section class="tab-panel" id="tab-motion">
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="sec-head">
+          <span>Animations & Transitions</span>
+          <button class="mini-reset" onclick="resetCat('animations')">Reset Motion</button>
+        </div>
+        <div class="pill-row cols-4">
+          <button class="opt-btn" data-trans="fade" onclick="setCfg('pageTransition','fade')">Fade</button>
+          <button class="opt-btn" data-trans="slide" onclick="setCfg('pageTransition','slide')">Slide</button>
+          <button class="opt-btn" data-trans="scale" onclick="setCfg('pageTransition','scale')">Zoom</button>
+          <button class="opt-btn" data-trans="none" onclick="setCfg('pageTransition','none')">Instant</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Animation Speed</span><span class="slider-val" id="vASpeed">1.00x</span></div>
+          <input type="range" id="sASpeed" min="25" max="200" step="25" value="100" oninput="setFloat('animationSpeed', this.value/100)" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Motion & Aura Intensity</span><span class="slider-val" id="vMotion">85%</span></div>
+          <input type="range" id="sMotion" min="0" max="100" value="85" oninput="setFloat('motionIntensity', this.value/100)" />
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Spring Press Scale Effect</div><div class="switch-sub">Tactile shrink feedback on buttons</div></div>
+          <div class="toggle-pill on" id="tPress" onclick="toggleBool('pressScaleEffect')"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Reduced Motion Mode</div><div class="switch-sub">Disables screen transitions & scaling</div></div>
+          <div class="toggle-pill" id="tRedMotion" onclick="toggleBool('reducedMotion')"><div class="toggle-knob"></div></div>
+        </div>
+      </div>
+
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sec-head">
+          <span>Accessibility & Notifications</span>
+          <button class="mini-reset" onclick="resetCat('accessibility')">Reset</button>
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">High Contrast Mode</div><div class="switch-sub">Boosts text contrast, borders & opacity</div></div>
+          <div class="toggle-pill" id="tHighC" onclick="toggleBool('highContrastMode')"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Large Touch Targets (54dp+)</div><div class="switch-sub">Easier one-handed thumb tapping</div></div>
+          <div class="toggle-pill" id="tLargeT" onclick="toggleBool('largeTouchTargets')"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Haptic Feedback</div><div class="switch-sub">Physical tap vibrations on controls</div></div>
+          <div class="toggle-pill on" id="tHaptic" onclick="toggleBool('hapticFeedback')"><div class="toggle-knob"></div></div>
+        </div>
+        <div class="switch-row">
+          <div><div class="switch-title">Status Notification Banners</div><div class="switch-sub">Show/hide non-error toast alerts</div></div>
+          <div class="toggle-pill on" id="tBanners" onclick="toggleBool('showStatusBanners')"><div class="toggle-knob"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: PROFILES & JSON -->
+    <section class="tab-panel" id="tab-profiles">
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sec-head"><span>Save Custom Theme Profile</span></div>
+        <div style="display:flex;gap:8px;">
+          <input class="text-input" id="newProfileName" placeholder="Profile name (e.g. Cyber Neon)" />
+          <button class="btn-sec" onclick="saveNewProfile()">Save</button>
+        </div>
+        <div class="sec-head" style="margin-top:6px;"><span>Presets & Saved Profiles</span></div>
+        <div id="profilesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div class="glass-card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sec-head"><span>Import / Export JSON Configuration</span></div>
+        <textarea id="jsonBox" rows="4" placeholder="Paste customization JSON or tap Export to populate..."></textarea>
+        <div class="pill-row cols-2">
+          <button class="btn-sec" onclick="exportBundle()">Export & Copy JSON</button>
+          <button class="btn-sec" onclick="importBundle()">Import JSON</button>
+        </div>
+      </div>
     </section>
   </main>
 
   <div class="bottom-dock">
-    <button class="btn-glass-secondary" type="button" onclick="resetDefaults()">Reset</button>
-    <button class="btn-glass-primary" type="button" onclick="saveAndApply()" id="applyBtn">Apply Glass Theme</button>
+    <button class="btn-sec" id="undoBtn" onclick="doUndo()">Undo</button>
+    <button class="btn-sec" id="redoBtn" onclick="doRedo()">Redo</button>
+    <button class="btn-sec" onclick="resetAll()">Reset</button>
+    <button class="btn-prim" id="saveBtn" onclick="saveAll()">Save & Apply</button>
   </div>
 
   <script>
-    const state = {
+    let cfg = {
+      schemaVersion: 2,
+      updatedAt: 0,
+      appearanceMode: 'dark',
       primaryHex: '#00E5C3',
       secondaryHex: '#38BDF8',
-      surfaceTintHex: '#0B1117',
+      accentHex: '#A78BFA',
+      backgroundHex: '#0B1117',
+      surfaceHex: '#131B24',
+      textPrimaryHex: 'auto',
+      textSecondaryHex: 'auto',
+      borderHex: 'auto',
+      gradientEnabled: true,
+      gradientAngleDeg: 135,
       glassIntensity: 0.78,
-      cornerRadiusDp: 20,
+      surfaceOpacity: 0.68,
       blurIntensity: 0.85,
-      darkMode: 'dark'
+      navPosition: 'bottom',
+      navShowLabels: true,
+      navOrder: ['timeline', 'backup', 'settings'],
+      headerStyle: 'standard',
+      timelineLayoutMode: 'grid',
+      timelineGridColumns: 3,
+      timelineItemSpacingDp: 6,
+      screenPaddingDp: 16,
+      contentDensity: 'comfortable',
+      backupWidgetOrder: ['sync_engine', 'storages', 'free_up', 'queue', 'logs'],
+      settingsSectionOrder: ['studio', 'pairing', 'crypto', 'pc', 'hf', 'policies', 'ota'],
+      hiddenWidgets: [],
+      fontFamily: 'space_grotesk',
+      fontScale: 1.0,
+      fontWeightShift: 0,
+      lineHeightScale: 1.0,
+      letterSpacingSp: 0.0,
+      headingUppercase: false,
+      buttonFontWeight: 'semibold',
+      cornerRadiusDp: 20,
+      buttonRadiusDp: 14,
+      buttonHeightDp: 48,
+      cardElevationDp: 6,
+      borderWidthDp: 1.0,
+      componentScale: 1.0,
+      iconStyle: 'filled',
+      badgeStyle: 'pill',
+      inputStyle: 'outlined',
+      progressStyle: 'bar',
+      animationSpeed: 1.0,
+      pageTransition: 'fade',
+      pressScaleEffect: true,
+      motionIntensity: 0.85,
+      reducedMotion: false,
+      highContrastMode: false,
+      largeTouchTargets: false,
+      hapticFeedback: true,
+      showStatusBanners: true
     };
 
-    let activeTarget = 'primary'; // 'primary' | 'secondary' | 'surfaceTint'
-    let autoHarmony = true;
-    let currentHsv = { h: 171, s: 1, v: 0.90 };
+    let bootstrap = { activeProfileId: 'preset_obsidian_glass', savedProfiles: [], canUndo: false, canRedo: false };
+    let colorTarget = 'primaryHex';
+    let hsv = { h: 171, s: 1, v: 0.90 };
     let previewTimer = null;
-
-    const PRESETS = [
-      { name: 'Obsidian Cyan', primary: '#00E5C3', secondary: '#38BDF8', tint: '#0B1117', glass: 0.78, blur: 0.85, radius: 20, mode: 'dark' },
-      { name: 'Vision Nebula', primary: '#A855F7', secondary: '#F472B6', tint: '#120A21', glass: 0.86, blur: 0.92, radius: 24, mode: 'dark' },
-      { name: 'Midnight Blue', primary: '#3B82F6', secondary: '#22D3EE', tint: '#081224', glass: 0.80, blur: 0.88, radius: 22, mode: 'dark' },
-      { name: 'Titanium Amber', primary: '#F59E0B', secondary: '#FB7185', tint: '#171109', glass: 0.74, blur: 0.80, radius: 18, mode: 'dark' },
-      { name: 'Emerald Frost', primary: '#10B981', secondary: '#34D399', tint: '#071711', glass: 0.82, blur: 0.86, radius: 20, mode: 'dark' },
-      { name: 'Glacier Ice', primary: '#0284C7', secondary: '#38BDF8', tint: '#DCE9F7', glass: 0.72, blur: 0.90, radius: 24, mode: 'light' }
-    ];
 
     const wheelCanvas = document.getElementById('colorWheel');
     const ctx = wheelCanvas.getContext('2d', { willReadFrequently: true });
-    const wheelWrap = document.getElementById('wheelWrap');
     const wheelCursor = document.getElementById('wheelCursor');
-    const wheelLoupe = document.getElementById('wheelLoupe');
-    const hexInput = document.getElementById('hexInput');
-    const brightnessSlider = document.getElementById('brightnessSlider');
-    const glassSlider = document.getElementById('glassSlider');
-    const blurSlider = document.getElementById('blurSlider');
-    const radiusSlider = document.getElementById('radiusSlider');
+    const wheelWrap = document.getElementById('wheelWrap');
 
     function hsvToRgb(h, s, v) {
-      const c = v * s;
-      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-      const m = v - c;
+      const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
       let r = 0, g = 0, b = 0;
-      if (h < 60) [r, g, b] = [c, x, 0];
-      else if (h < 120) [r, g, b] = [x, c, 0];
-      else if (h < 180) [r, g, b] = [0, c, x];
-      else if (h < 240) [r, g, b] = [0, x, c];
-      else if (h < 300) [r, g, b] = [x, 0, c];
-      else [r, g, b] = [c, 0, x];
-      return {
-        r: Math.round((r + m) * 255),
-        g: Math.round((g + m) * 255),
-        b: Math.round((b + m) * 255)
-      };
+      if (h < 60) [r,g,b] = [c,x,0]; else if (h < 120) [r,g,b] = [x,c,0];
+      else if (h < 180) [r,g,b] = [0,c,x]; else if (h < 240) [r,g,b] = [0,x,c];
+      else if (h < 300) [r,g,b] = [x,0,c]; else [r,g,b] = [c,0,x];
+      return { r: Math.round((r+m)*255), g: Math.round((g+m)*255), b: Math.round((b+m)*255) };
     }
-
-    function rgbToHex(r, g, b) {
-      return '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+    function rgbToHex(r,g,b) {
+      return '#' + [r,g,b].map(n => Math.max(0,Math.min(255,n)).toString(16).padStart(2,'0')).join('').toUpperCase();
     }
-
     function hexToHsv(hex) {
-      const clean = hex.replace('#', '');
-      if (clean.length !== 6) return { h: 171, s: 1, v: 0.9 };
-      const r = parseInt(clean.slice(0, 2), 16) / 255;
-      const g = parseInt(clean.slice(2, 4), 16) / 255;
-      const b = parseInt(clean.slice(4, 6), 16) / 255;
-      const max = Math.max(r, g, b), min = Math.min(r, g, b);
-      const d = max - min;
+      const c = (hex || '#00E5C3').replace('#','');
+      if (c.length !== 6) return { h: 171, s: 1, v: 0.9 };
+      const r = parseInt(c.slice(0,2),16)/255, g = parseInt(c.slice(2,4),16)/255, b = parseInt(c.slice(4,6),16)/255;
+      const max = Math.max(r,g,b), min = Math.min(r,g,b), d = max - min;
       let h = 0;
       if (d !== 0) {
         if (max === r) h = 60 * (((g - b) / d) % 6);
@@ -792,332 +699,421 @@
         else h = 60 * ((r - g) / d + 4);
       }
       if (h < 0) h += 360;
-      const s = max === 0 ? 0 : d / max;
-      return { h, s, v: max };
+      return { h, s: max === 0 ? 0 : d / max, v: max };
+    }
+    function hexToHsl(hex) {
+      const c = (hex || '#00E5C3').replace('#','');
+      const r = parseInt(c.slice(0,2),16)/255, g = parseInt(c.slice(2,4),16)/255, b = parseInt(c.slice(4,6),16)/255;
+      const max = Math.max(r,g,b), min = Math.min(r,g,b), l = (max+min)/2, d = max - min;
+      let h = 0, s = 0;
+      if (d !== 0) {
+        s = d / (1 - Math.abs(2*l - 1));
+        if (max === r) h = 60 * (((g - b)/d) % 6);
+        else if (max === g) h = 60 * ((b - r)/d + 2);
+        else h = 60 * ((r - g)/d + 4);
+      }
+      if (h < 0) h += 360;
+      return [Math.round(h), Math.round(s*100), Math.round(l*100)];
+    }
+    function hslToHex(h, s, l) {
+      s /= 100; l /= 100;
+      const c = (1 - Math.abs(2*l - 1)) * s, x = c * (1 - Math.abs(((h/60)%2) - 1)), m = l - c/2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) [r,g,b] = [c,x,0]; else if (h < 120) [r,g,b] = [x,c,0];
+      else if (h < 180) [r,g,b] = [0,c,x]; else if (h < 240) [r,g,b] = [0,x,c];
+      else if (h < 300) [r,g,b] = [x,0,c]; else [r,g,b] = [c,0,x];
+      return rgbToHex(Math.round((r+m)*255), Math.round((g+m)*255), Math.round((b+m)*255));
     }
 
-    function drawColorWheel() {
-      const rect = wheelWrap.getBoundingClientRect();
-      const size = Math.max(200, Math.round(rect.width - 12));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      wheelCanvas.width = size * dpr;
-      wheelCanvas.height = size * dpr;
-
-      const w = wheelCanvas.width;
-      const h = wheelCanvas.height;
-      const img = ctx.createImageData(w, h);
-      const data = img.data;
-      const cx = w / 2;
-      const cy = h / 2;
-      const radius = w / 2;
-      const val = currentHsv.v;
-
-      for (let y = 0; y < h; y++) {
+    function drawWheel() {
+      const size = 214, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      wheelCanvas.width = size * dpr; wheelCanvas.height = size * dpr;
+      const w = wheelCanvas.width, img = ctx.createImageData(w, w), d = img.data, cx = w/2;
+      for (let y = 0; y < w; y++) {
         for (let x = 0; x < w; x++) {
-          const dx = x - cx;
-          const dy = y - cy;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          const idx = (y * w + x) * 4;
-          if (dist <= radius) {
-            let angle = Math.atan2(dy, dx) * (180 / Math.PI);
-            if (angle < 0) angle += 360;
-            const sat = Math.min(1, dist / radius);
-            const rgb = hsvToRgb(angle, sat, val);
-            data[idx] = rgb.r;
-            data[idx + 1] = rgb.g;
-            data[idx + 2] = rgb.b;
-            data[idx + 3] = dist > radius - 1.5 ? Math.max(0, (radius - dist) * 170) : 255;
-          } else {
-            data[idx + 3] = 0;
+          const dx = x - cx, dy = y - cx, dist = Math.sqrt(dx*dx + dy*dy), idx = (y*w + x)*4;
+          if (dist <= cx) {
+            let ang = Math.atan2(dy, dx) * (180 / Math.PI); if (ang < 0) ang += 360;
+            const rgb = hsvToRgb(ang, Math.min(1, dist/cx), hsv.v);
+            d[idx] = rgb.r; d[idx+1] = rgb.g; d[idx+2] = rgb.b;
+            d[idx+3] = dist > cx - 1.5 ? Math.max(0, (cx - dist)*170) : 255;
           }
         }
       }
       ctx.putImageData(img, 0, 0);
-      positionCursorFromHsv();
+      positionCursor();
     }
 
-    function positionCursorFromHsv() {
-      const w = wheelCanvas.clientWidth || 236;
-      const cx = w / 2;
-      const rad = (currentHsv.h * Math.PI) / 180;
-      const r = currentHsv.s * (w / 2);
-      const x = 6 + cx + Math.cos(rad) * r;
-      const y = 6 + cx + Math.sin(rad) * r;
-      wheelCursor.style.left = `${x}px`;
-      wheelCursor.style.top = `${y}px`;
-      const rgb = hsvToRgb(currentHsv.h, currentHsv.s, currentHsv.v);
-      const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
-      wheelCursor.style.background = hex;
-      wheelLoupe.textContent = hex;
+    function positionCursor() {
+      const w = wheelCanvas.clientWidth || 214, cx = w/2, rad = (hsv.h * Math.PI) / 180, r = hsv.s * cx;
+      wheelCursor.style.left = `${5 + cx + Math.cos(rad)*r}px`;
+      wheelCursor.style.top = `${5 + cx + Math.sin(rad)*r}px`;
+      const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+      wheelCursor.style.background = rgbToHex(rgb.r, rgb.g, rgb.b);
     }
 
-    function activeHex() {
-      if (activeTarget === 'primary') return state.primaryHex;
-      if (activeTarget === 'secondary') return state.secondaryHex;
-      return state.surfaceTintHex;
+    function activeColorVal() {
+      const v = cfg[colorTarget];
+      if (!v || v === 'auto') return colorTarget === 'textPrimaryHex' ? '#F8FAFC' : '#283747';
+      return v;
     }
 
-    function setActiveHex(hex, fromWheel = true) {
-      if (activeTarget === 'primary') {
-        state.primaryHex = hex;
-        if (autoHarmony) {
-          const hsv = hexToHsv(hex);
-          const secH = (hsv.h + 42) % 360;
-          const secRgb = hsvToRgb(secH, Math.max(0.65, hsv.s), Math.min(1, Math.max(0.75, hsv.v)));
-          state.secondaryHex = rgbToHex(secRgb.r, secRgb.g, secRgb.b);
-        }
-      } else if (activeTarget === 'secondary') {
-        state.secondaryHex = hex;
-      } else {
-        state.surfaceTintHex = hex;
-      }
+    function applyColorHex(hex, fromWheel) {
+      cfg[colorTarget] = hex;
       if (!fromWheel) {
-        currentHsv = hexToHsv(hex);
-        brightnessSlider.value = Math.round(currentHsv.v * 100);
-        drawColorWheel();
+        hsv = hexToHsv(hex);
+        document.getElementById('sVal').value = Math.round(hsv.v * 100);
+        drawWheel();
       }
-      syncUi();
-      scheduleNativePreview();
+      renderAll();
+      pushPreview();
     }
 
-    function syncUi() {
-      const root = document.documentElement;
-      root.style.setProperty('--primary', state.primaryHex);
-      root.style.setProperty('--secondary', state.secondaryHex);
-      root.style.setProperty('--surface-tint', state.surfaceTintHex);
-      root.style.setProperty('--glass-intensity', state.glassIntensity);
-      root.style.setProperty('--blur-intensity', state.blurIntensity);
-      root.style.setProperty('--radius', `${state.cornerRadiusDp}px`);
-      root.style.setProperty('--blur-px', `${Math.round(10 + state.blurIntensity * 28)}px`);
+    let dragging = false;
+    function pickPoint(cx, cy) {
+      const r = wheelCanvas.getBoundingClientRect(), rad = r.width / 2;
+      const dx = cx - (r.left + rad), dy = cy - (r.top + rad), dist = Math.min(rad, Math.sqrt(dx*dx + dy*dy));
+      let ang = Math.atan2(dy, dx) * (180 / Math.PI); if (ang < 0) ang += 360;
+      hsv.h = ang; hsv.s = dist / rad;
+      const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+      positionCursor();
+      applyColorHex(rgbToHex(rgb.r, rgb.g, rgb.b), true);
+    }
+    wheelCanvas.addEventListener('pointerdown', e => { dragging = true; wheelCanvas.setPointerCapture(e.pointerId); pickPoint(e.clientX, e.clientY); });
+    wheelCanvas.addEventListener('pointermove', e => { if (dragging) pickPoint(e.clientX, e.clientY); });
+    wheelCanvas.addEventListener('pointerup', () => dragging = false);
+    wheelCanvas.addEventListener('pointercancel', () => dragging = false);
+    document.addEventListener('pointermove', e => {
+      document.documentElement.style.setProperty('--mx', e.clientX + 'px');
+      document.documentElement.style.setProperty('--my', e.clientY + 'px');
+    });
 
-      const isLight = state.darkMode === 'light' ||
-        (state.darkMode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+    document.getElementById('sVal').addEventListener('input', e => {
+      hsv.v = Number(e.target.value) / 100; drawWheel();
+      const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v); applyColorHex(rgbToHex(rgb.r, rgb.g, rgb.b), true);
+    });
+    document.getElementById('inHex').addEventListener('input', e => {
+      const v = e.target.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(v)) applyColorHex(v.toUpperCase(), false);
+    });
+    document.getElementById('inRgb').addEventListener('change', e => {
+      const p = e.target.value.split(',').map(x => parseInt(x.trim(), 10));
+      if (p.length === 3 && p.every(n => !isNaN(n) && n >= 0 && n <= 255)) applyColorHex(rgbToHex(p[0], p[1], p[2]), false);
+    });
+    document.getElementById('inHsl').addEventListener('change', e => {
+      const p = e.target.value.split(',').map(x => parseInt(x.trim(), 10));
+      if (p.length === 3 && !p.some(isNaN)) applyColorHex(hslToHex((p[0]%360+360)%360, Math.min(100,Math.max(0,p[1])), Math.min(100,Math.max(0,p[2]))), false);
+    });
+
+    function selectColorTarget(target) {
+      colorTarget = target;
+      const names = { primaryHex:'Primary Accent', secondaryHex:'Secondary Aura', accentHex:'Tertiary Accent', backgroundHex:'Background', surfaceHex:'Card Surface', textPrimaryHex:'Text Color', borderHex:'Border Color' };
+      document.getElementById('targetName').textContent = names[target] || target;
+      document.querySelectorAll('[data-ct]').forEach(b => b.classList.toggle('active', b.dataset.ct === target));
+      hsv = hexToHsv(activeColorVal());
+      document.getElementById('sVal').value = Math.round(hsv.v * 100);
+      drawWheel(); renderAll();
+    }
+    function setAutoTarget() {
+      if (['textPrimaryHex','textSecondaryHex','borderHex'].includes(colorTarget)) {
+        cfg[colorTarget] = 'auto'; renderAll(); pushPreview();
+      }
+    }
+
+    function openTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function setCfg(key, val) { cfg[key] = val; renderAll(); pushPreview(); }
+    function setNum(key, val) { cfg[key] = Number(val); renderAll(); pushPreview(); }
+    function setFloat(key, val) { cfg[key] = Number(val); renderAll(); pushPreview(); }
+    function toggleBool(key) { cfg[key] = !cfg[key]; renderAll(); pushPreview(); }
+
+    function moveArrayItem(arrKey, idx, delta) {
+      const arr = [...cfg[arrKey]];
+      const target = idx + delta;
+      if (target < 0 || target >= arr.length) return;
+      [arr[idx], arr[target]] = [arr[target], arr[idx]];
+      cfg[arrKey] = arr;
+      renderAll(); pushPreview();
+    }
+
+    function toggleHiddenWidget(wKey) {
+      const set = new Set(cfg.hiddenWidgets || []);
+      if (set.has(wKey)) set.delete(wKey); else set.add(wKey);
+      cfg.hiddenWidgets = Array.from(set);
+      renderAll(); pushPreview();
+    }
+
+    function randomizeColors() {
+      const h = Math.floor(Math.random() * 360);
+      const r1 = hsvToRgb(h, 0.88, 0.94), r2 = hsvToRgb((h + 44) % 360, 0.86, 0.96), r3 = hsvToRgb((h + 150) % 360, 0.8, 0.9);
+      cfg.primaryHex = rgbToHex(r1.r, r1.g, r1.b);
+      cfg.secondaryHex = rgbToHex(r2.r, r2.g, r2.b);
+      cfg.accentHex = rgbToHex(r3.r, r3.g, r3.b);
+      hsv = hexToHsv(activeColorVal());
+      drawWheel(); renderAll(); pushPreview();
+    }
+
+    function renderOrderLists() {
+      const navNames = { timeline:'Timeline Gallery', backup:'Backup & /storages', settings:'Pairing & Settings' };
+      const navEl = document.getElementById('navOrderList');
+      navEl.innerHTML = '';
+      cfg.navOrder.forEach((k, i) => {
+        const div = document.createElement('div');
+        div.className = 'order-item';
+        div.innerHTML = `<span>${i+1}. ${navNames[k] || k}</span>
+          <div class="order-actions">
+            <button class="icon-mini" onclick="moveArrayItem('navOrder',${i},-1)">↑</button>
+            <button class="icon-mini" onclick="moveArrayItem('navOrder',${i},1)">↓</button>
+          </div>`;
+        navEl.appendChild(div);
+      });
+
+      const bNames = { sync_engine:'Hybrid Sync Engine', storages:'/storages Usage', free_up:'Safe Free-Up Space', queue:'Upload Queue', logs:'Sync Audit Log' };
+      const bEl = document.getElementById('backupOrderList');
+      bEl.innerHTML = '';
+      cfg.backupWidgetOrder.forEach((k, i) => {
+        const vis = !(cfg.hiddenWidgets || []).includes(k);
+        const div = document.createElement('div');
+        div.className = 'order-item';
+        div.innerHTML = `<span>${i+1}. ${bNames[k] || k}</span>
+          <div class="order-actions">
+            <button class="icon-mini" onclick="toggleHiddenWidget('${k}')">${vis ? 'Shown' : 'Hidden'}</button>
+            <button class="icon-mini" onclick="moveArrayItem('backupWidgetOrder',${i},-1)">↑</button>
+            <button class="icon-mini" onclick="moveArrayItem('backupWidgetOrder',${i},1)">↓</button>
+          </div>`;
+        bEl.appendChild(div);
+      });
+
+      const tItems = [
+        ['timeline_chips', 'Filter Chips Row'],
+        ['timeline_shield_badges', '3-Shield Tile Badges'],
+        ['timeline_video_badges', 'Video Duration Badges'],
+        ['timeline_fab', 'Floating Import (+) Button']
+      ];
+      const tEl = document.getElementById('timelineVisList');
+      tEl.innerHTML = '';
+      tItems.forEach(([k, label]) => {
+        const on = !(cfg.hiddenWidgets || []).includes(k);
+        const row = document.createElement('div');
+        row.className = 'switch-row';
+        row.innerHTML = `<div><div class="switch-title">${label}</div></div>
+          <div class="toggle-pill ${on ? 'on' : ''}" onclick="toggleHiddenWidget('${k}')"><div class="toggle-knob"></div></div>`;
+        tEl.appendChild(row);
+      });
+    }
+
+    function renderProfiles() {
+      const list = document.getElementById('profilesList');
+      list.innerHTML = '';
+      (bootstrap.savedProfiles || []).forEach(p => {
+        const active = p.id === bootstrap.activeProfileId;
+        const card = document.createElement('div');
+        card.className = 'profile-card' + (active ? ' active' : '');
+        const customBtns = p.isBuiltIn ? '' : `
+          <button class="icon-mini" onclick="renameProf('${p.id}')">Rename</button>
+          <button class="icon-mini" onclick="delProf('${p.id}')">Del</button>`;
+        card.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;" onclick="selProf('${p.id}')">
+            <span class="swatch-dot" style="width:20px;height:20px;background:linear-gradient(135deg,${p.config.primaryHex},${p.config.secondaryHex});"></span>
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              <div style="font-size:12px;font-weight:700;">${p.name}</div>
+              <div style="font-size:10px;color:var(--text-secondary);">${p.config.appearanceMode} • ${p.config.navPosition}</div>
+            </div>
+          </div>
+          <div class="order-actions">
+            <button class="icon-mini" onclick="selProf('${p.id}')">${active ? 'Active' : 'Use'}</button>
+            <button class="icon-mini" onclick="dupProf('${p.id}')">Dup</button>
+            ${customBtns}
+          </div>`;
+        list.appendChild(card);
+      });
+    }
+
+    function renderAll() {
+      const r = document.documentElement;
+      const isAmoled = cfg.appearanceMode === 'amoled';
+      const isLight = cfg.appearanceMode === 'light';
       document.body.classList.toggle('light-mode', isLight);
 
-      if (isLight) {
-        root.style.setProperty('--bg-base', `color-mix(in srgb, ${state.surfaceTintHex} 18%, #ECF2F9)`);
-        root.style.setProperty('--card-bg', `rgba(255, 255, 255, ${(0.88 - state.glassIntensity * 0.34).toFixed(2)})`);
-      } else {
-        root.style.setProperty('--bg-base', `color-mix(in srgb, ${state.surfaceTintHex} 75%, #070C12)`);
-        root.style.setProperty('--card-bg', `rgba(17, 26, 36, ${(0.88 - state.glassIntensity * 0.44).toFixed(2)})`);
+      r.style.setProperty('--primary', cfg.primaryHex);
+      r.style.setProperty('--secondary', cfg.secondaryHex);
+      r.style.setProperty('--accent', cfg.accentHex);
+      r.style.setProperty('--bg-color', isAmoled ? '#000000' : (isLight ? '#EAF2FA' : cfg.backgroundHex));
+      r.style.setProperty('--surface-color', isAmoled ? '#07090D' : (isLight ? '#FFFFFF' : cfg.surfaceHex));
+      r.style.setProperty('--glass-intensity', cfg.glassIntensity);
+      r.style.setProperty('--surface-opacity', cfg.surfaceOpacity);
+      r.style.setProperty('--blur-intensity', cfg.blurIntensity);
+      r.style.setProperty('--radius', cfg.cornerRadiusDp + 'px');
+      r.style.setProperty('--btn-radius', cfg.buttonRadiusDp + 'px');
+      r.style.setProperty('--blur-px', Math.round(10 + cfg.blurIntensity * 28) + 'px');
+      r.style.setProperty('--grad-angle', cfg.gradientAngleDeg + 'deg');
+      r.style.setProperty('--font-scale', cfg.fontScale);
+
+      document.getElementById('swPrimary').style.background = cfg.primaryHex;
+      document.getElementById('swSecondary').style.background = cfg.secondaryHex;
+      document.getElementById('swAccent').style.background = cfg.accentHex;
+
+      const cur = activeColorVal();
+      if (document.activeElement.id !== 'inHex') document.getElementById('inHex').value = cfg[colorTarget] === 'auto' ? 'auto' : cur;
+      const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+      if (document.activeElement.id !== 'inRgb') document.getElementById('inRgb').value = `${rgb.r},${rgb.g},${rgb.b}`;
+      const hsl = hexToHsl(cur);
+      if (document.activeElement.id !== 'inHsl') document.getElementById('inHsl').value = `${hsl[0]},${hsl[1]},${hsl[2]}`;
+
+      document.getElementById('previewHexBadge').textContent = cfg.primaryHex;
+      document.getElementById('previewMeta').textContent = `${cfg.appearanceMode} • ${cfg.navPosition} • ${cfg.timelineGridColumns} cols • ${cfg.cornerRadiusDp}dp`;
+      document.getElementById('previewTypoBadge').textContent = `${cfg.fontFamily} • ${Math.round(cfg.fontScale*100)}%`;
+
+      const pGrid = document.getElementById('previewGrid');
+      pGrid.style.gridTemplateColumns = cfg.timelineLayoutMode === 'list' ? '1fr' : `repeat(${cfg.timelineGridColumns}, 1fr)`;
+      pGrid.style.gap = Math.max(4, Math.round(cfg.timelineItemSpacingDp * 0.8)) + 'px';
+      pGrid.innerHTML = '';
+      const count = cfg.timelineLayoutMode === 'list' ? 2 : cfg.timelineGridColumns;
+      for (let i = 0; i < count; i++) {
+        const t = document.createElement('div');
+        t.className = 'preview-tile';
+        t.innerHTML = `<span>MXD_${i+1}</span><span style="width:7px;height:7px;border-radius:50%;background:var(--primary);"></span>`;
+        pGrid.appendChild(t);
       }
 
-      document.getElementById('dotPrimary').style.background = state.primaryHex;
-      document.getElementById('dotSecondary').style.background = state.secondaryHex;
-      document.getElementById('dotSurface').style.background = state.surfaceTintHex;
+      document.getElementById('vVal').textContent = Math.round(hsv.v*100) + '%';
+      document.getElementById('vGradAngle').textContent = cfg.gradientAngleDeg + '°';
+      document.getElementById('sGradAngle').value = cfg.gradientAngleDeg;
+      document.getElementById('vGlass').textContent = Math.round(cfg.glassIntensity*100) + '%';
+      document.getElementById('sGlass').value = Math.round(cfg.glassIntensity*100);
+      document.getElementById('vOpacity').textContent = Math.round(cfg.surfaceOpacity*100) + '%';
+      document.getElementById('sOpacity').value = Math.round(cfg.surfaceOpacity*100);
+      document.getElementById('vBlur').textContent = Math.round(cfg.blurIntensity*100) + '%';
+      document.getElementById('sBlur').value = Math.round(cfg.blurIntensity*100);
+      document.getElementById('vCols').textContent = cfg.timelineGridColumns;
+      document.getElementById('sCols').value = cfg.timelineGridColumns;
+      document.getElementById('vItemGap').textContent = cfg.timelineItemSpacingDp + 'dp';
+      document.getElementById('sItemGap').value = cfg.timelineItemSpacingDp;
+      document.getElementById('vPad').textContent = cfg.screenPaddingDp + 'dp';
+      document.getElementById('sPad').value = cfg.screenPaddingDp;
+      document.getElementById('vFScale').textContent = Math.round(cfg.fontScale*100) + '%';
+      document.getElementById('sFScale').value = Math.round(cfg.fontScale*100);
+      document.getElementById('vFWeight').textContent = (cfg.fontWeightShift > 0 ? '+' : '') + cfg.fontWeightShift;
+      document.getElementById('sFWeight').value = cfg.fontWeightShift;
+      document.getElementById('vLH').textContent = Math.round(cfg.lineHeightScale*100) + '%';
+      document.getElementById('sLH').value = Math.round(cfg.lineHeightScale*100);
+      document.getElementById('vLS').textContent = cfg.letterSpacingSp.toFixed(1) + 'sp';
+      document.getElementById('sLS').value = Math.round(cfg.letterSpacingSp*10);
+      document.getElementById('vCRad').textContent = cfg.cornerRadiusDp + 'dp';
+      document.getElementById('sCRad').value = cfg.cornerRadiusDp;
+      document.getElementById('vBRad').textContent = cfg.buttonRadiusDp + 'dp';
+      document.getElementById('sBRad').value = cfg.buttonRadiusDp;
+      document.getElementById('vBH').textContent = cfg.buttonHeightDp + 'dp';
+      document.getElementById('sBH').value = cfg.buttonHeightDp;
+      document.getElementById('vElev').textContent = cfg.cardElevationDp + 'dp';
+      document.getElementById('sElev').value = cfg.cardElevationDp;
+      document.getElementById('vBW').textContent = cfg.borderWidthDp.toFixed(1) + 'dp';
+      document.getElementById('sBW').value = Math.round(cfg.borderWidthDp*10);
+      document.getElementById('vCScale').textContent = Math.round(cfg.componentScale*100) + '%';
+      document.getElementById('sCScale').value = Math.round(cfg.componentScale*100);
+      document.getElementById('vASpeed').textContent = cfg.animationSpeed.toFixed(2) + 'x';
+      document.getElementById('sASpeed').value = Math.round(cfg.animationSpeed*100);
+      document.getElementById('vMotion').textContent = Math.round(cfg.motionIntensity*100) + '%';
+      document.getElementById('sMotion').value = Math.round(cfg.motionIntensity*100);
 
-      const cur = activeHex();
-      document.getElementById('hexDot').style.background = cur;
-      if (document.activeElement !== hexInput) hexInput.value = cur;
-      document.getElementById('previewBadgeHex').textContent = state.primaryHex;
-      document.getElementById('liveModeBadge').textContent =
-        state.darkMode === 'light' ? 'GLACIER LIGHT' : state.darkMode === 'system' ? 'SYSTEM GLASS' : 'DARK GLASS';
-
-      document.getElementById('valBrightness').textContent = `${Math.round(currentHsv.v * 100)}%`;
-      document.getElementById('valGlass').textContent = `${Math.round(state.glassIntensity * 100)}%`;
-      document.getElementById('valBlur').textContent = `${Math.round(state.blurIntensity * 100)}%`;
-      document.getElementById('valRadius').textContent = `${state.cornerRadiusDp}dp`;
-      document.getElementById('previewGlassReadout').textContent =
-        `Glass ${Math.round(state.glassIntensity * 100)}% • Blur ${Math.round(state.blurIntensity * 100)}% • ${state.cornerRadiusDp}dp`;
-
-      glassSlider.value = Math.round(state.glassIntensity * 100);
-      blurSlider.value = Math.round(state.blurIntensity * 100);
-      radiusSlider.value = state.cornerRadiusDp;
-
-      document.getElementById('modeDark').classList.toggle('active', state.darkMode === 'dark');
-      document.getElementById('modeLight').classList.toggle('active', state.darkMode === 'light');
-      document.getElementById('modeSystem').classList.toggle('active', state.darkMode === 'system');
-    }
-
-    function pickWheelPoint(clientX, clientY) {
-      const rect = wheelCanvas.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      const radius = rect.width / 2;
-      const dist = Math.min(radius, Math.sqrt(dx * dx + dy * dy));
-      let angle = Math.atan2(dy, dx) * (180 / Math.PI);
-      if (angle < 0) angle += 360;
-      currentHsv.h = angle;
-      currentHsv.s = dist / radius;
-      const rgb = hsvToRgb(currentHsv.h, currentHsv.s, currentHsv.v);
-      const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
-      positionCursorFromHsv();
-      setActiveHex(hex, true);
-    }
-
-    let draggingWheel = false;
-    wheelCanvas.addEventListener('pointerdown', (e) => {
-      draggingWheel = true;
-      wheelCanvas.setPointerCapture(e.pointerId);
-      wheelLoupe.classList.add('visible');
-      pickWheelPoint(e.clientX, e.clientY);
-    });
-    wheelCanvas.addEventListener('pointermove', (e) => {
-      if (!draggingWheel) return;
-      pickWheelPoint(e.clientX, e.clientY);
-    });
-    const endWheel = () => {
-      draggingWheel = false;
-      wheelLoupe.classList.remove('visible');
-    };
-    wheelCanvas.addEventListener('pointerup', endWheel);
-    wheelCanvas.addEventListener('pointercancel', endWheel);
-
-    // Interactive specular mouse/touch glare on cards
-    document.addEventListener('pointermove', (e) => {
-      const root = document.documentElement;
-      root.style.setProperty('--mx', `${e.clientX}px`);
-      root.style.setProperty('--my', `${e.clientY}px`);
-    });
-
-    brightnessSlider.addEventListener('input', (e) => {
-      currentHsv.v = Math.max(0.1, Number(e.target.value) / 100);
-      drawColorWheel();
-      const rgb = hsvToRgb(currentHsv.h, currentHsv.s, currentHsv.v);
-      setActiveHex(rgbToHex(rgb.r, rgb.g, rgb.b), true);
-    });
-
-    glassSlider.addEventListener('input', (e) => {
-      state.glassIntensity = Number(e.target.value) / 100;
-      syncUi();
-      scheduleNativePreview();
-    });
-
-    blurSlider.addEventListener('input', (e) => {
-      state.blurIntensity = Number(e.target.value) / 100;
-      syncUi();
-      scheduleNativePreview();
-    });
-
-    radiusSlider.addEventListener('input', (e) => {
-      state.cornerRadiusDp = Number(e.target.value);
-      syncUi();
-      scheduleNativePreview();
-    });
-
-    hexInput.addEventListener('input', (e) => {
-      const v = e.target.value.trim();
-      if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-        setActiveHex(v.toUpperCase(), false);
-      }
-    });
-
-    function selectTarget(target) {
-      activeTarget = target;
-      document.querySelectorAll('.seg-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.target === target);
+      const activeMap = [
+        ['data-mode', cfg.appearanceMode],
+        ['data-navpos', cfg.navPosition],
+        ['data-hdr', cfg.headerStyle],
+        ['data-tlayout', cfg.timelineLayoutMode],
+        ['data-dens', cfg.contentDensity],
+        ['data-font', cfg.fontFamily],
+        ['data-bw', cfg.buttonFontWeight],
+        ['data-icon', cfg.iconStyle],
+        ['data-badge', cfg.badgeStyle],
+        ['data-prog', cfg.progressStyle],
+        ['data-trans', cfg.pageTransition]
+      ];
+      activeMap.forEach(([attr, val]) => {
+        document.querySelectorAll(`[${attr}]`).forEach(el => el.classList.toggle('active', el.getAttribute(attr) === val));
       });
-      const labelMap = { primary: 'Editing Primary', secondary: 'Editing Secondary', surfaceTint: 'Editing Glass Tint' };
-      document.getElementById('activeTargetLabel').textContent = labelMap[target];
-      currentHsv = hexToHsv(activeHex());
-      brightnessSlider.value = Math.round(currentHsv.v * 100);
-      drawColorWheel();
-      syncUi();
+
+      const boolMap = [
+        ['tGrad', cfg.gradientEnabled],
+        ['tNavLabels', cfg.navShowLabels],
+        ['tUpper', cfg.headingUppercase],
+        ['tPress', cfg.pressScaleEffect],
+        ['tRedMotion', cfg.reducedMotion],
+        ['tHighC', cfg.highContrastMode],
+        ['tLargeT', cfg.largeTouchTargets],
+        ['tHaptic', cfg.hapticFeedback],
+        ['tBanners', cfg.showStatusBanners]
+      ];
+      boolMap.forEach(([id, v]) => document.getElementById(id).classList.toggle('on', !!v));
+
+      document.getElementById('undoBtn').disabled = !bootstrap.canUndo;
+      document.getElementById('redoBtn').disabled = !bootstrap.canRedo;
+      renderOrderLists();
+      renderProfiles();
     }
 
-    function toggleHarmony() {
-      autoHarmony = !autoHarmony;
-      document.getElementById('harmonyBtn').classList.toggle('on', autoHarmony);
-    }
-
-    function setDarkMode(mode) {
-      state.darkMode = mode;
-      syncUi();
-      scheduleNativePreview();
-    }
-
-    function randomizeHarmony() {
-      const h = Math.floor(Math.random() * 360);
-      const rgb1 = hsvToRgb(h, 0.88, 0.94);
-      const rgb2 = hsvToRgb((h + 44) % 360, 0.85, 0.96);
-      state.primaryHex = rgbToHex(rgb1.r, rgb1.g, rgb1.b);
-      state.secondaryHex = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
-      currentHsv = hexToHsv(activeHex());
-      brightnessSlider.value = Math.round(currentHsv.v * 100);
-      drawColorWheel();
-      syncUi();
-      scheduleNativePreview();
-    }
-
-    function applyPreset(p) {
-      state.primaryHex = p.primary;
-      state.secondaryHex = p.secondary;
-      state.surfaceTintHex = p.tint;
-      state.glassIntensity = p.glass;
-      state.blurIntensity = p.blur;
-      state.cornerRadiusDp = p.radius;
-      state.darkMode = p.mode;
-      currentHsv = hexToHsv(activeHex());
-      brightnessSlider.value = Math.round(currentHsv.v * 100);
-      drawColorWheel();
-      syncUi();
-      scheduleNativePreview();
-    }
-
-    function renderPresets() {
-      const grid = document.getElementById('presetsGrid');
-      grid.innerHTML = '';
-      PRESETS.forEach((p) => {
-        const btn = document.createElement('button');
-        btn.className = 'preset-card';
-        btn.type = 'button';
-        btn.innerHTML = `
-          <span class="preset-dual-dot" style="background: linear-gradient(135deg, ${p.primary}, ${p.secondary});"></span>
-          <span>${p.name}</span>
-        `;
-        btn.onclick = () => applyPreset(p);
-        grid.appendChild(btn);
-      });
-    }
-
-    function scheduleNativePreview() {
+    function pushPreview() {
       if (previewTimer) clearTimeout(previewTimer);
       previewTimer = setTimeout(() => {
         if (window.MaxxendataThemeBridge && window.MaxxendataThemeBridge.onThemePreview) {
-          window.MaxxendataThemeBridge.onThemePreview(JSON.stringify(state));
+          window.MaxxendataThemeBridge.onThemePreview(JSON.stringify(cfg));
         }
       }, 45);
     }
-
-    function saveAndApply() {
-      const btn = document.getElementById('applyBtn');
-      btn.textContent = 'Applied ✓';
-      setTimeout(() => { btn.textContent = 'Apply Glass Theme'; }, 1400);
-      if (window.MaxxendataThemeBridge && window.MaxxendataThemeBridge.onThemeSave) {
-        window.MaxxendataThemeBridge.onThemeSave(JSON.stringify(state));
+    function saveAll() {
+      const btn = document.getElementById('saveBtn');
+      btn.textContent = 'Applied ✓'; setTimeout(() => btn.textContent = 'Save & Apply', 1300);
+      window.MaxxendataThemeBridge?.onThemeSave(JSON.stringify(cfg));
+    }
+    function resetAll() { window.MaxxendataThemeBridge?.onThemeReset(); }
+    function resetCat(c) { window.MaxxendataThemeBridge?.onResetCategory(c); }
+    function doUndo() { window.MaxxendataThemeBridge?.onUndo(); }
+    function doRedo() { window.MaxxendataThemeBridge?.onRedo(); }
+    function selProf(id) { window.MaxxendataThemeBridge?.onSelectProfile(id); }
+    function dupProf(id) { window.MaxxendataThemeBridge?.onDuplicateProfile(id); }
+    function delProf(id) { window.MaxxendataThemeBridge?.onDeleteProfile(id); }
+    function renameProf(id) {
+      const n = prompt('New profile name:');
+      if (n && n.trim()) window.MaxxendataThemeBridge?.onRenameProfile(id, n.trim());
+    }
+    function saveNewProfile() {
+      const inp = document.getElementById('newProfileName');
+      if (inp.value.trim()) {
+        window.MaxxendataThemeBridge?.onSaveNewProfile(inp.value.trim());
+        inp.value = '';
       }
     }
-
-    function resetDefaults() {
-      applyPreset(PRESETS[0]);
-      if (window.MaxxendataThemeBridge && window.MaxxendataThemeBridge.onThemeReset) {
-        window.MaxxendataThemeBridge.onThemeReset();
-      }
+    function exportBundle() {
+      const json = window.MaxxendataThemeBridge?.onExportBundle() || JSON.stringify(cfg, null, 2);
+      document.getElementById('jsonBox').value = json;
+    }
+    function importBundle() {
+      const txt = document.getElementById('jsonBox').value.trim();
+      if (txt) window.MaxxendataThemeBridge?.onImportBundle(txt);
     }
 
-    window.initThemeStudio = function(initial) {
+    window.initThemeStudio = function(raw) {
       try {
-        const cfg = typeof initial === 'string' ? JSON.parse(initial) : initial;
-        if (cfg.primaryHex) state.primaryHex = cfg.primaryHex;
-        if (cfg.secondaryHex) state.secondaryHex = cfg.secondaryHex;
-        if (cfg.surfaceTintHex) state.surfaceTintHex = cfg.surfaceTintHex;
-        if (typeof cfg.glassIntensity === 'number') state.glassIntensity = cfg.glassIntensity;
-        if (typeof cfg.blurIntensity === 'number') state.blurIntensity = cfg.blurIntensity;
-        if (typeof cfg.cornerRadiusDp === 'number') state.cornerRadiusDp = cfg.cornerRadiusDp;
-        if (cfg.darkMode) state.darkMode = cfg.darkMode;
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (parsed.activeConfig) {
+          bootstrap = parsed;
+          cfg = { ...cfg, ...parsed.activeConfig };
+        } else {
+          cfg = { ...cfg, ...parsed };
+        }
       } catch (_) {}
-      currentHsv = hexToHsv(activeHex());
-      brightnessSlider.value = Math.round(currentHsv.v * 100);
-      drawColorWheel();
-      syncUi();
+      hsv = hexToHsv(activeColorVal());
+      document.getElementById('sVal').value = Math.round(hsv.v * 100);
+      drawWheel(); renderAll();
     };
 
-    renderPresets();
-    drawColorWheel();
-    syncUi();
-    window.addEventListener('resize', drawColorWheel);
+    drawWheel();
+    renderAll();
   </script>
 </body>
 </html>

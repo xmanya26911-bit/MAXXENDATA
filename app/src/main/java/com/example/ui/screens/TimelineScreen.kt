@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -84,7 +85,14 @@ import com.example.ui.VaultViewModel
 import com.example.ui.theme.AzureCloud
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LocalVaultCustomization
+import com.example.ui.theme.LocalVaultGlassStyle
+import com.example.ui.theme.VaultActionButton
+import com.example.ui.theme.VaultOutlinedActionButton
 import com.example.ui.theme.VioletLedger
+import com.example.ui.theme.densityPaddingDp
+import com.example.ui.theme.formatHeadingText
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -104,6 +112,13 @@ fun TimelineScreen(
     val allItems by viewModel.allMedia.collectAsStateWithLifecycle()
     val activeFilter by viewModel.timelineFilter.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val cfg = LocalVaultCustomization.current
+    val glass = LocalVaultGlassStyle.current
+    val screenPad = cfg.screenPaddingDp.dp
+    val gridGap = cfg.timelineItemSpacingDp.dp
+    val showHeader = cfg.headerStyle != "hidden"
+    val showChips = !cfg.hiddenWidgets.contains("timeline_chips")
+    val showFab = !cfg.hiddenWidgets.contains("timeline_fab")
 
     var showImportSheet by remember { mutableStateOf(false) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
@@ -160,65 +175,95 @@ fun TimelineScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "MAXXENDATA",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+            // Header bar (honors standard | compact | minimal | hidden)
+            if (showHeader) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = screenPad,
+                            vertical = if (cfg.headerStyle == "compact" || cfg.headerStyle == "minimal") 6.dp else 12.dp
+                        ),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = formatHeadingText("MAXXENDATA", cfg),
+                            style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                        )
+                        if (cfg.headerStyle != "minimal") {
+                            Text(
+                                text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenThemeStudio,
+                            modifier = Modifier.testTag("open_theme_studio_header_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Palette,
+                                contentDescription = "Liquid Glass Theme Studio",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.lockVault() },
+                            modifier = Modifier.testTag("lock_vault_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Lock Vault",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = screenPad, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
                     IconButton(
                         onClick = onOpenThemeStudio,
                         modifier = Modifier.testTag("open_theme_studio_header_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = "Liquid Glass Theme Studio",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Icon(Icons.Default.Palette, contentDescription = "Theme Studio", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(
                         onClick = { viewModel.lockVault() },
                         modifier = Modifier.testTag("lock_vault_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Lock Vault",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                        Icon(Icons.Default.Lock, contentDescription = "Lock Vault")
                     }
                 }
             }
 
             // Filter Chips
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 8.dp)
-            ) {
-                items(TimelineFilter.entries) { filter ->
-                    FilterChip(
-                        selected = activeFilter == filter,
-                        onClick = { viewModel.setTimelineFilter(filter) },
-                        label = { Text(filter.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
+            if (showChips) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = screenPad),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
+                    items(TimelineFilter.entries) { filter ->
+                        FilterChip(
+                            selected = activeFilter == filter,
+                            onClick = { viewModel.setTimelineFilter(filter) },
+                            label = { Text(filter.label) },
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -261,7 +306,7 @@ fun TimelineScreen(
                         )
                         Spacer(Modifier.height(20.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(
+                            VaultActionButton(
                                 onClick = { showImportSheet = true },
                                 modifier = Modifier.testTag("empty_import_button")
                             ) {
@@ -270,7 +315,7 @@ fun TimelineScreen(
                                 Text("Import Media")
                             }
                             if (settings.isPcConfigured || settings.isHfConfigured) {
-                                OutlinedButton(
+                                VaultOutlinedActionButton(
                                     onClick = { viewModel.syncRemoteTimeline() },
                                     modifier = Modifier.testTag("empty_restore_button")
                                 ) {
@@ -282,23 +327,52 @@ fun TimelineScreen(
                         }
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 114.dp),
+            } else if (cfg.timelineLayoutMode == "list") {
+                LazyColumn(
                     contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
+                        start = screenPad,
+                        end = screenPad,
                         top = 4.dp,
                         bottom = 96.dp
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(gridGap),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    groupedByDate.forEach { (dateLabel, groupItems) ->
+                        item {
+                            Text(
+                                text = formatHeadingText(dateLabel, cfg),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp)
+                            )
+                        }
+                        items(groupItems, key = { it.uuid }) { media ->
+                            EncryptedMediaListRow(
+                                item = media,
+                                viewModel = viewModel,
+                                onClick = { onMediaClick(media.uuid) }
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cfg.timelineGridColumns),
+                    contentPadding = PaddingValues(
+                        start = screenPad,
+                        end = screenPad,
+                        top = 4.dp,
+                        bottom = 96.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(gridGap),
+                    verticalArrangement = Arrangement.spacedBy(gridGap),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     groupedByDate.forEach { (dateLabel, groupItems) ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = dateLabel,
+                                text = formatHeadingText(dateLabel, cfg),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(
@@ -320,16 +394,19 @@ fun TimelineScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = { showImportSheet = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp)
-                .testTag("import_fab")
-        ) {
-            Icon(Icons.Default.Add, contentDescription = "Import media to encrypted vault")
+        if (showFab) {
+            FloatingActionButton(
+                onClick = { showImportSheet = true },
+                shape = RoundedCornerShape(glass.buttonRadius),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+                    .testTag("import_fab")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Import media to encrypted vault")
+            }
         }
     }
 
@@ -429,6 +506,14 @@ private fun EncryptedMediaGridTile(
     onClick: () -> Unit
 ) {
     var thumbBitmap by remember(item.uuid) { mutableStateOf<ImageBitmap?>(null) }
+    val cfg = LocalVaultCustomization.current
+    val glass = LocalVaultGlassStyle.current
+    val tileShape = RoundedCornerShape((cfg.cornerRadiusDp * 0.55f).dp)
+    val badgeShape = when (cfg.badgeStyle) {
+        "square" -> RoundedCornerShape(4.dp)
+        "minimal" -> RoundedCornerShape(2.dp)
+        else -> RoundedCornerShape(10.dp)
+    }
 
     LaunchedEffect(item.uuid, item.localStored, item.hfSynced) {
         thumbBitmap = viewModel.loadThumbnail(item)
@@ -437,8 +522,9 @@ private fun EncryptedMediaGridTile(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(tileShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(0.6.dp, glass.specularBorderBrush, tileShape)
             .clickable(onClick = onClick)
             .testTag("media_tile_${item.uuid}")
     ) {
@@ -475,10 +561,10 @@ private fun EncryptedMediaGridTile(
         }
 
         // Video badge (top-left)
-        if (item.isVideo) {
+        if (item.isVideo && !cfg.hiddenWidgets.contains("timeline_video_badges")) {
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(6.dp),
+                shape = badgeShape,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(6.dp)
@@ -506,22 +592,95 @@ private fun EncryptedMediaGridTile(
         }
 
         // 3-Shield Protection Badge (bottom-right): Phone, PC D:\, HF Bucket
-        Surface(
-            color = Color.Black.copy(alpha = 0.74f),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(5.dp)
-                .testTag("four_shield_badge_${item.uuid}")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.74f),
+                shape = badgeShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(5.dp)
+                    .testTag("four_shield_badge_${item.uuid}")
             ) {
-                MiniShieldDot(active = item.localStored, color = ElectricCyan, desc = "Phone")
-                MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
-                MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
+                Row(
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MiniShieldDot(active = item.localStored, color = MaterialTheme.colorScheme.primary, desc = "Phone")
+                    MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
+                    MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EncryptedMediaListRow(
+    item: MediaItemEntity,
+    viewModel: VaultViewModel,
+    onClick: () -> Unit
+) {
+    var thumbBitmap by remember(item.uuid) { mutableStateOf<ImageBitmap?>(null) }
+    val cfg = LocalVaultCustomization.current
+
+    LaunchedEffect(item.uuid, item.localStored, item.hfSynced) {
+        thumbBitmap = viewModel.loadThumbnail(item)
+    }
+
+    LiquidGlassCard(
+        contentPadding = densityPaddingDp(cfg, 10),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("media_row_${item.uuid}")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .clip(RoundedCornerShape((cfg.cornerRadiusDp * 0.5f).dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (thumbBitmap != null) {
+                    Image(
+                        bitmap = thumbBitmap!!,
+                        contentDescription = item.originalFilename,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (item.isVideo) Icons.Default.Videocam else Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.originalFilename,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${if (item.isVideo) "Video" else "Photo"} • ${(item.originalSizeBytes / 1024).coerceAtLeast(1)} KB",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MiniShieldDot(active = item.localStored, color = MaterialTheme.colorScheme.primary, desc = "Phone")
+                    MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
+                    MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
+                }
             }
         }
     }

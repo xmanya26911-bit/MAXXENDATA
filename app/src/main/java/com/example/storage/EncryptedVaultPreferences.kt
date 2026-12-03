@@ -120,6 +120,8 @@ class EncryptedVaultPreferences(context: Context) {
     private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val pairingAdapter = moshi.adapter(VaultPairingPayload::class.java)
     private val themeAdapter = moshi.adapter(VaultThemeConfig::class.java)
+    private val customAdapter = moshi.adapter(VaultCustomizationConfig::class.java)
+    private val bundleAdapter = moshi.adapter(CustomizationBundleExport::class.java)
 
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         return try {
@@ -329,6 +331,89 @@ class EncryptedVaultPreferences(context: Context) {
     fun serializeThemeJson(config: VaultThemeConfig): String =
         themeAdapter.toJson(config.normalized())
 
+    fun getCustomizationConfig(): VaultCustomizationConfig {
+        val raw = prefs.getString(KEY_CUSTOMIZATION_JSON, null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { customAdapter.fromJson(raw)?.normalized() }
+                .getOrNull()
+                ?.let { return it }
+        }
+        // Seamless migration from v1.0.7 VaultThemeConfig
+        val legacyRaw = prefs.getString(KEY_THEME_JSON, null)
+        if (!legacyRaw.isNullOrBlank()) {
+            runCatching { themeAdapter.fromJson(legacyRaw)?.normalized() }
+                .getOrNull()
+                ?.let { legacy ->
+                    val migrated = VaultCustomizationConfig.fromLegacyThemeConfig(legacy)
+                    saveCustomizationConfig(migrated)
+                    return migrated
+                }
+        }
+        return VaultCustomizationConfig()
+    }
+
+    fun saveCustomizationConfig(config: VaultCustomizationConfig): VaultCustomizationConfig {
+        val clean = config.copy(
+            updatedAt = if (config.updatedAt > 0L) config.updatedAt else System.currentTimeMillis()
+        ).normalized()
+        prefs.edit()
+            .putString(KEY_CUSTOMIZATION_JSON, customAdapter.toJson(clean))
+            .putString(KEY_THEME_JSON, themeAdapter.toJson(clean.toLegacyThemeConfig()))
+            .apply()
+        return clean
+    }
+
+    fun parseCustomizationJson(rawJson: String): VaultCustomizationConfig? {
+        runCatching { bundleAdapter.fromJson(rawJson) }
+            .getOrNull()
+            ?.let { bundle ->
+                if (bundle.savedProfiles.isNotEmpty()) {
+                    saveUserProfiles(bundle.savedProfiles)
+                }
+                return bundle.activeConfig.normalized()
+            }
+        return runCatching { customAdapter.fromJson(rawJson)?.normalized() }.getOrNull()
+    }
+
+    fun serializeCustomizationJson(config: VaultCustomizationConfig): String =
+        customAdapter.toJson(config.normalized())
+
+    fun getUserProfiles(): List<SavedCustomizationProfile> {
+        val raw = prefs.getString(KEY_CUSTOM_PROFILES_JSON, null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { bundleAdapter.fromJson(raw) }
+                .getOrNull()
+                ?.let { return it.savedProfiles }
+        }
+        return emptyList()
+    }
+
+    fun saveUserProfiles(profiles: List<SavedCustomizationProfile>) {
+        val sanitized = profiles
+            .filter { !it.isBuiltIn && it.name.isNotBlank() }
+            .distinctBy { it.id }
+            .map { it.copy(config = it.config.normalized()) }
+        val wrapper = CustomizationBundleExport(
+            activeConfig = getCustomizationConfig(),
+            savedProfiles = sanitized
+        )
+        prefs.edit().putString(KEY_CUSTOM_PROFILES_JSON, bundleAdapter.toJson(wrapper)).apply()
+    }
+
+    fun exportFullBundleJson(): String {
+        val wrapper = CustomizationBundleExport(
+            exportedAt = System.currentTimeMillis(),
+            activeProfileId = prefs.getString(KEY_ACTIVE_PROFILE_ID, "custom") ?: "custom",
+            activeConfig = getCustomizationConfig(),
+            savedProfiles = getUserProfiles()
+        )
+        return bundleAdapter.toJson(wrapper)
+    }
+
+    var activeProfileId: String
+        get() = prefs.getString(KEY_ACTIVE_PROFILE_ID, "preset_obsidian_glass") ?: "preset_obsidian_glass"
+        set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, value).apply()
+
     fun applyPairingJson(rawJson: String): Result<VaultPairingPayload> {
         return runCatching {
             val payload = pairingAdapter.fromJson(rawJson.trim())
@@ -431,5 +516,8 @@ class EncryptedVaultPreferences(context: Context) {
         private const val KEY_OTA_ACCESS_KEY = "ota_access_key"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_THEME_JSON = "vault_theme_glass_v1"
+        private const val KEY_CUSTOMIZATION_JSON = "vault_customization_v2"
+        private const val KEY_CUSTOM_PROFILES_JSON = "vault_custom_profiles_v2"
+        private const val KEY_ACTIVE_PROFILE_ID = "vault_active_profile_id_v2"
     }
 }

@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
@@ -56,8 +58,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,8 +72,11 @@ import com.example.ui.theme.AzureCloud
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LocalVaultCustomization
 import com.example.ui.theme.LocalVaultGlassStyle
 import com.example.ui.theme.VioletLedger
+import com.example.ui.theme.densityPaddingDp
+import com.example.ui.theme.formatHeadingText
 import kotlin.math.roundToInt
 
 @Composable
@@ -81,9 +88,19 @@ fun SettingsPairingScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val customization by viewModel.customization.collectAsStateWithLifecycle()
+    val savedProfiles by viewModel.savedProfiles.collectAsStateWithLifecycle()
+    val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
     val glass = LocalVaultGlassStyle.current
+    val cfg = LocalVaultCustomization.current
+    val screenPad = cfg.screenPaddingDp.dp
+    val listGap = densityPaddingDp(cfg, 16)
+
+    var showCustomImportDialog by remember { mutableStateOf(false) }
+    var customImportText by remember { mutableStateOf("") }
 
     // Local editable states synced when QR pairing updates settings
     var pcUrl by remember(settings.pcServerUrl) { mutableStateOf(settings.pcServerUrl) }
@@ -137,514 +154,581 @@ fun SettingsPairingScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(screenPad),
+        verticalArrangement = Arrangement.spacedBy(listGap)
     ) {
-        item {
-            Column(modifier = Modifier.widthIn(max = 720.dp)) {
-                Text(
-                    text = "Pairing & Settings",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                Text(
-                    text = "One-Tap QR Pairing • Shared Crypto Salt • Hybrid Targets",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // 0. Liquid Glass Colour Studio Card
-        item {
-            SectionCard(title = "Appearance • Liquid Glass Studio", icon = {
-                Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }) {
-                Text(
-                    text = "Customize accent colours, frosted glass translucency, blur aura, and corner roundness using the interactive HTML5 colour wheel.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(glass.primary)
-                            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(glass.secondary)
-                            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(glass.surfaceTint)
-                            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                    )
-                    Spacer(Modifier.width(4.dp))
+        if (cfg.headerStyle != "hidden") {
+            item {
+                Column(modifier = Modifier.widthIn(max = 720.dp)) {
                     Text(
-                        text = "${themeConfig.primaryHex} • Glass ${(themeConfig.glassIntensity * 100).roundToInt()}% • ${themeConfig.cornerRadiusDp}dp",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        text = formatHeadingText("Pairing & Settings", cfg),
+                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium
                     )
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onOpenThemeStudio,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("open_theme_studio_button")
-                ) {
-                    Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Open Colour Wheel Studio")
-                }
-            }
-        }
-
-        // 1. QR Code Pairing Card
-        item {
-            SectionCard(title = "Device Pairing (PC Vault QR)", icon = {
-                Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = ElectricCyan)
-            }) {
-                Text(
-                    text = "Scan the pairing QR code from your Windows PC Vault app to auto-fill PC URL, shared salt, and HF Bucket S3 keys.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onOpenQrScanner,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("scan_qr_button")
-                    ) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Scan QR Code")
-                    }
-                    OutlinedButton(
-                        onClick = { showPairingJsonDialog = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("paste_pairing_json_button")
-                    ) {
-                        Text("Paste JSON")
-                    }
-                }
-            }
-        }
-
-        // 2. Shared Cryptography & Biometrics Card
-        item {
-            SectionCard(title = "Shared Cryptography & Biometrics", icon = {
-                Icon(Icons.Default.Key, contentDescription = null, tint = ElectricCyan)
-            }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = kdfAlgo == KdfAlgorithm.PBKDF2_SHA256,
-                        onClick = { kdfAlgo = KdfAlgorithm.PBKDF2_SHA256 },
-                        label = { Text("PBKDF2-SHA256") }
-                    )
-                    FilterChip(
-                        selected = kdfAlgo == KdfAlgorithm.ARGON2ID,
-                        onClick = { kdfAlgo = KdfAlgorithm.ARGON2ID },
-                        label = { Text("Argon2id") }
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = saltHex,
-                    onValueChange = { saltHex = it },
-                    label = { Text("Shared Salt (Hex)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                if (kdfAlgo == KdfAlgorithm.PBKDF2_SHA256) {
-                    OutlinedTextField(
-                        value = pbkdf2Iter,
-                        onValueChange = { pbkdf2Iter = it.filter { c -> c.isDigit() } },
-                        label = { Text("PBKDF2 Iterations") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = argonMem,
-                            onValueChange = { argonMem = it.filter { c -> c.isDigit() } },
-                            label = { Text("Memory (KiB)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = argonIter,
-                            onValueChange = { argonIter = it.filter { c -> c.isDigit() } },
-                            label = { Text("Iterations") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        viewModel.updateKdfSettings(
-                            algorithm = kdfAlgo,
-                            saltHex = saltHex,
-                            pbkdf2Iterations = pbkdf2Iter.toIntOrNull() ?: 310_000,
-                            argon2MemoryKiB = argonMem.toIntOrNull() ?: 65_536,
-                            argon2Iterations = argonIter.toIntOrNull() ?: 3
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Save KDF & Salt")
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Fingerprint, contentDescription = null, tint = ElectricCyan)
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Biometric Session Unlock", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Keystore-wrapped key unlocked via fingerprint/face",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = settings.biometricEnabled,
-                        enabled = viewModel.isBiometricHardwareReady(),
-                        onCheckedChange = { enable ->
-                            if (enable) onRequestBiometricEnroll() else viewModel.disableBiometric()
-                        },
-                        modifier = Modifier.testTag("biometric_toggle")
-                    )
-                }
-            }
-        }
-
-        // 3. Windows PC (D:\MAXXENDATA) Card
-        item {
-            SectionCard(title = "Primary: Windows PC (D:\\MAXXENDATA)", icon = {
-                Icon(Icons.Default.Computer, contentDescription = null, tint = EmeraldShield)
-            }) {
-                OutlinedTextField(
-                    value = pcUrl,
-                    onValueChange = { pcUrl = it },
-                    label = { Text("PC Server URL (LAN or Tailscale)") },
-                    placeholder = { Text("http://192.168.1.50:4800") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("pc_url_input")
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = pcToken,
-                    onValueChange = { pcToken = it },
-                    label = { Text("Pairing Bearer Token (optional)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Offline Fallback Threshold: ${offlineThreshold.roundToInt()} min before switching to HF Bucket",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Slider(
-                    value = offlineThreshold,
-                    onValueChange = { offlineThreshold = it },
-                    valueRange = 5f..180f
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { viewModel.updatePcConfig(pcUrl, pcToken, offlineThreshold.roundToInt()) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("save_pc_button")
-                    ) {
-                        Text("Save PC")
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.testPcConnection() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("test_pc_button")
-                    ) {
-                        Text("Test PC")
-                    }
-                }
-            }
-        }
-
-        // 4. Private Hugging Face Storage Bucket (S3)
-        item {
-            SectionCard(title = "Fallback: Hugging Face S3 Bucket", icon = {
-                Icon(Icons.Default.Cloud, contentDescription = null, tint = AzureCloud)
-            }) {
-                OutlinedTextField(
-                    value = hfEndpoint,
-                    onValueChange = { hfEndpoint = it },
-                    label = { Text("S3 Endpoint") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = hfBucket,
-                        onValueChange = { hfBucket = it },
-                        label = { Text("Private Bucket") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = hfPrefix,
-                        onValueChange = { hfPrefix = it },
-                        label = { Text("Prefix") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = hfAccessKey,
-                    onValueChange = { hfAccessKey = it },
-                    label = { Text("Access Key (HFAK...)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = hfSecretKey,
-                    onValueChange = { hfSecretKey = it },
-                    label = { Text("Secret Key (EncryptedSharedPreferences)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Instant Cloud Backup", style = MaterialTheme.typography.titleMedium)
+                    if (cfg.headerStyle != "minimal") {
                         Text(
-                            text = "Upload to HF Bucket immediately without waiting for PC offline threshold",
+                            text = "One-Tap QR Pairing • 100% Personalization • Hybrid Targets",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
-                        checked = instantCloud,
-                        onCheckedChange = { instantCloud = it }
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            viewModel.updateHfConfig(
-                                hfEndpoint, hfBucket, hfPrefix, hfRegion,
-                                hfAccessKey, hfSecretKey, instantCloud
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Save HF Keys")
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.testHfConnection() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Test Bucket")
-                    }
                 }
             }
         }
 
-        // 5. WorkManager & /storages Watcher Policies
-        item {
-            SectionCard(title = "WorkManager & Folder Watcher", icon = {
-                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = ElectricCyan)
-            }) {
-                PolicySwitchRow(
-                    title = "Background Auto-Sync (WorkManager)",
-                    subtitle = "Periodic 15m hybrid sync across PC D:\\ & HF Bucket",
-                    checked = settings.autoSyncEnabled,
-                    onCheckedChange = {
-                        viewModel.updateSyncPolicies(
-                            it, settings.wifiOnly, settings.requireCharging, settings.useExternalAppStorage
+        // Orderable & visibility-controlled Settings sections
+        val orderedSections = cfg.settingsSectionOrder.filter { section ->
+            section == "studio" || !cfg.hiddenWidgets.contains(section)
+        }
+        orderedSections.forEach { sectionKey ->
+            when (sectionKey) {
+                "studio" -> item(key = "section_studio") {
+                    SectionCard(title = formatHeadingText("100% Customization Ecosystem", cfg), icon = {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }) {
+                        val activeProfileName = savedProfiles.firstOrNull { it.id == activeProfileId }?.name ?: "Custom Profile"
+                        Text(
+                            text = "Customize themes, colour wheel (Hex/RGB/HSL), navigation position, grid/list layout, typography, components, animations, accessibility, and profiles.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                )
-                PolicySwitchRow(
-                    title = "Unmetered Wi-Fi Only",
-                    subtitle = "Prevent large 4K encrypted uploads on cellular data",
-                    checked = settings.wifiOnly,
-                    onCheckedChange = {
-                        viewModel.updateSyncPolicies(
-                            settings.autoSyncEnabled, it, settings.requireCharging, settings.useExternalAppStorage
-                        )
-                    }
-                )
-                PolicySwitchRow(
-                    title = "Require Charging",
-                    subtitle = "Only run scheduled background uploads while plugged in",
-                    checked = settings.requireCharging,
-                    onCheckedChange = {
-                        viewModel.updateSyncPolicies(
-                            settings.autoSyncEnabled, settings.wifiOnly, it, settings.useExternalAppStorage
-                        )
-                    }
-                )
-                PolicySwitchRow(
-                    title = "App-Scoped External /storages",
-                    subtitle = "Store blobs/thumbs in external app-scoped /storages directory",
-                    checked = settings.useExternalAppStorage,
-                    onCheckedChange = {
-                        viewModel.updateSyncPolicies(
-                            settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging, it
-                        )
-                    }
-                )
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = if (settings.watchedFolderUri.isBlank()) {
-                        "Folder Watcher: Disabled"
-                    } else {
-                        "Watching SAF Folder: ${settings.watchedFolderUri}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { folderPickerLauncher.launch(null) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Pick DCIM/Camera")
-                    }
-                    if (settings.watchedFolderUri.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = { viewModel.setWatchedFolderUri(null) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Clear Watcher")
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(glass.primary)
+                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(glass.secondary)
+                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(glass.surfaceTint)
+                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "$activeProfileName • ${customization.appearanceMode.uppercase()} • ${customization.navPosition}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenThemeStudio,
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(glass.buttonHeight)
+                                .testTag("open_theme_studio_button")
+                        ) {
+                            Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open Customization & Colour Wheel Studio")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(viewModel.exportCustomizationBundleJson()))
+                                },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Export JSON", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showCustomImportDialog = true },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import JSON", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                "pairing" -> item(key = "section_pairing") {
+                    SectionCard(title = formatHeadingText("Device Pairing (PC Vault QR)", cfg), icon = {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }) {
+                        Text(
+                            text = "Scan the pairing QR code from your Windows PC Vault app to auto-fill PC URL, shared salt, and HF Bucket S3 keys.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onOpenQrScanner,
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                                    .testTag("scan_qr_button")
+                            ) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Scan QR Code")
+                            }
+                            OutlinedButton(
+                                onClick = { showPairingJsonDialog = true },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                                    .testTag("paste_pairing_json_button")
+                            ) {
+                                Text("Paste JSON")
+                            }
+                        }
+                    }
+                }
+                "crypto" -> item(key = "section_crypto") {
+                    SectionCard(title = formatHeadingText("Shared Cryptography & Biometrics", cfg), icon = {
+                        Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = kdfAlgo == KdfAlgorithm.PBKDF2_SHA256,
+                                onClick = { kdfAlgo = KdfAlgorithm.PBKDF2_SHA256 },
+                                label = { Text("PBKDF2-SHA256") }
+                            )
+                            FilterChip(
+                                selected = kdfAlgo == KdfAlgorithm.ARGON2ID,
+                                onClick = { kdfAlgo = KdfAlgorithm.ARGON2ID },
+                                label = { Text("Argon2id") }
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = saltHex,
+                            onValueChange = { saltHex = it },
+                            label = { Text("Shared Salt (Hex)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (kdfAlgo == KdfAlgorithm.PBKDF2_SHA256) {
+                            OutlinedTextField(
+                                value = pbkdf2Iter,
+                                onValueChange = { pbkdf2Iter = it.filter { c -> c.isDigit() } },
+                                label = { Text("PBKDF2 Iterations") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = argonMem,
+                                    onValueChange = { argonMem = it.filter { c -> c.isDigit() } },
+                                    label = { Text("Memory (KiB)") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = argonIter,
+                                    onValueChange = { argonIter = it.filter { c -> c.isDigit() } },
+                                    label = { Text("Iterations") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                viewModel.updateKdfSettings(
+                                    algorithm = kdfAlgo,
+                                    saltHex = saltHex,
+                                    pbkdf2Iterations = pbkdf2Iter.toIntOrNull() ?: 310_000,
+                                    argon2MemoryKiB = argonMem.toIntOrNull() ?: 65_536,
+                                    argon2Iterations = argonIter.toIntOrNull() ?: 3
+                                )
+                            },
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(glass.buttonHeight)
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save KDF & Salt")
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("Biometric Session Unlock", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Keystore-wrapped key unlocked via fingerprint/face",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = settings.biometricEnabled,
+                                enabled = viewModel.isBiometricHardwareReady(),
+                                onCheckedChange = { enable ->
+                                    if (enable) onRequestBiometricEnroll() else viewModel.disableBiometric()
+                                },
+                                modifier = Modifier.testTag("biometric_toggle")
+                            )
+                        }
+                    }
+                }
+                "pc" -> item(key = "section_pc") {
+                    SectionCard(title = formatHeadingText("Primary: Windows PC (D:\\MAXXENDATA)", cfg), icon = {
+                        Icon(Icons.Default.Computer, contentDescription = null, tint = EmeraldShield)
+                    }) {
+                        OutlinedTextField(
+                            value = pcUrl,
+                            onValueChange = { pcUrl = it },
+                            label = { Text("PC Server URL (LAN or Tailscale)") },
+                            placeholder = { Text("http://192.168.1.50:4800") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pc_url_input")
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = pcToken,
+                            onValueChange = { pcToken = it },
+                            label = { Text("Pairing Bearer Token (optional)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Offline Fallback Threshold: ${offlineThreshold.roundToInt()} min before switching to HF Bucket",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Slider(
+                            value = offlineThreshold,
+                            onValueChange = { offlineThreshold = it },
+                            valueRange = 5f..180f
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { viewModel.updatePcConfig(pcUrl, pcToken, offlineThreshold.roundToInt()) },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                                    .testTag("save_pc_button")
+                            ) {
+                                Text("Save PC")
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.testPcConnection() },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                                    .testTag("test_pc_button")
+                            ) {
+                                Text("Test PC")
+                            }
+                        }
+                    }
+                }
+                "hf" -> item(key = "section_hf") {
+                    SectionCard(title = formatHeadingText("Fallback: Hugging Face S3 Bucket", cfg), icon = {
+                        Icon(Icons.Default.Cloud, contentDescription = null, tint = AzureCloud)
+                    }) {
+                        OutlinedTextField(
+                            value = hfEndpoint,
+                            onValueChange = { hfEndpoint = it },
+                            label = { Text("S3 Endpoint") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = hfBucket,
+                                onValueChange = { hfBucket = it },
+                                label = { Text("Private Bucket") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = hfPrefix,
+                                onValueChange = { hfPrefix = it },
+                                label = { Text("Prefix") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = hfAccessKey,
+                            onValueChange = { hfAccessKey = it },
+                            label = { Text("Access Key (HFAK...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = hfSecretKey,
+                            onValueChange = { hfSecretKey = it },
+                            label = { Text("Secret Key (EncryptedSharedPreferences)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Instant Cloud Backup", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "Upload to HF Bucket immediately without waiting for PC offline threshold",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = instantCloud,
+                                onCheckedChange = { instantCloud = it }
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    viewModel.updateHfConfig(
+                                        hfEndpoint, hfBucket, hfPrefix, hfRegion,
+                                        hfAccessKey, hfSecretKey, instantCloud
+                                    )
+                                },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                            ) {
+                                Text("Save HF Keys")
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.testHfConnection() },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                            ) {
+                                Text("Test Bucket")
+                            }
+                        }
+                    }
+                }
+                "policies" -> item(key = "section_policies") {
+                    SectionCard(title = formatHeadingText("WorkManager & Folder Watcher", cfg), icon = {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }) {
+                        PolicySwitchRow(
+                            title = "Background Auto-Sync (WorkManager)",
+                            subtitle = "Periodic 15m hybrid sync across PC D:\\ & HF Bucket",
+                            checked = settings.autoSyncEnabled,
+                            onCheckedChange = {
+                                viewModel.updateSyncPolicies(
+                                    it, settings.wifiOnly, settings.requireCharging, settings.useExternalAppStorage
+                                )
+                            }
+                        )
+                        PolicySwitchRow(
+                            title = "Unmetered Wi-Fi Only",
+                            subtitle = "Prevent large 4K encrypted uploads on cellular data",
+                            checked = settings.wifiOnly,
+                            onCheckedChange = {
+                                viewModel.updateSyncPolicies(
+                                    settings.autoSyncEnabled, it, settings.requireCharging, settings.useExternalAppStorage
+                                )
+                            }
+                        )
+                        PolicySwitchRow(
+                            title = "Require Charging",
+                            subtitle = "Only run scheduled background uploads while plugged in",
+                            checked = settings.requireCharging,
+                            onCheckedChange = {
+                                viewModel.updateSyncPolicies(
+                                    settings.autoSyncEnabled, settings.wifiOnly, it, settings.useExternalAppStorage
+                                )
+                            }
+                        )
+                        PolicySwitchRow(
+                            title = "App-Scoped External /storages",
+                            subtitle = "Store blobs/thumbs in external app-scoped /storages directory",
+                            checked = settings.useExternalAppStorage,
+                            onCheckedChange = {
+                                viewModel.updateSyncPolicies(
+                                    settings.autoSyncEnabled, settings.wifiOnly, settings.requireCharging, it
+                                )
+                            }
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = if (settings.watchedFolderUri.isBlank()) {
+                                "Folder Watcher: Disabled"
+                            } else {
+                                "Watching SAF Folder: ${settings.watchedFolderUri}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { folderPickerLauncher.launch(null) },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                            ) {
+                                Text("Pick DCIM/Camera")
+                            }
+                            if (settings.watchedFolderUri.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { viewModel.setWatchedFolderUri(null) },
+                                    shape = RoundedCornerShape(glass.buttonRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(glass.buttonHeight)
+                                ) {
+                                    Text("Clear Watcher")
+                                }
+                            }
+                        }
+                    }
+                }
+                "ota" -> item(key = "section_ota") {
+                    SectionCard(title = formatHeadingText("App Auto-Updates (Vercel OTA)", cfg), icon = {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = EmeraldShield)
+                    }) {
+                        Text(
+                            text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = otaUrl,
+                            onValueChange = { otaUrl = it },
+                            label = { Text("Vercel OTA Server URL") },
+                            placeholder = { Text("https://maxxendata-ota.vercel.app") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = otaKey,
+                            onValueChange = { otaKey = it },
+                            label = { Text("Optional OTA Access Key") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        PolicySwitchRow(
+                            title = "Auto-Check Updates on Launch",
+                            subtitle = "Automatically notify when a new GitHub Actions APK is published",
+                            checked = autoCheckUpdates,
+                            onCheckedChange = { autoCheckUpdates = it }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                            ) {
+                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Save OTA")
+                            }
+                            OutlinedButton(
+                                enabled = !otaState.checking && !otaState.downloading,
+                                onClick = {
+                                    viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
+                                    viewModel.checkForAppUpdate(silent = false)
+                                },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(glass.buttonHeight)
+                            ) {
+                                Text(if (otaState.checking) "Checking…" else "Check Update")
+                            }
                         }
                     }
                 }
             }
         }
+    }
 
-        // 7. Vercel OTA App Auto-Updater
-        item {
-            SectionCard(title = "App Auto-Updates (Vercel OTA)", icon = {
-                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = EmeraldShield)
-            }) {
-                Text(
-                    text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
+    if (showCustomImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomImportDialog = false },
+            title = { Text("Import Customization JSON") },
+            text = {
                 OutlinedTextField(
-                    value = otaUrl,
-                    onValueChange = { otaUrl = it },
-                    label = { Text("Vercel OTA Server URL") },
-                    placeholder = { Text("https://maxxendata-ota.vercel.app") },
-                    singleLine = true,
+                    value = customImportText,
+                    onValueChange = { customImportText = it },
+                    label = { Text("Customization Config / Bundle JSON") },
+                    minLines = 4,
+                    maxLines = 8,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = otaKey,
-                    onValueChange = { otaKey = it },
-                    label = { Text("Optional OTA Access Key") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(6.dp))
-                PolicySwitchRow(
-                    title = "Auto-Check Updates on Launch",
-                    subtitle = "Automatically notify when a new GitHub Actions APK is published",
-                    checked = autoCheckUpdates,
-                    onCheckedChange = { autoCheckUpdates = it }
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Save OTA")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.importCustomizationBundleJson(customImportText)
+                        showCustomImportDialog = false
                     }
-                    OutlinedButton(
-                        enabled = !otaState.checking && !otaState.downloading,
-                        onClick = {
-                            viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
-                            viewModel.checkForAppUpdate(silent = false)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text(if (otaState.checking) "Checking…" else "Check Update")
-                    }
+                ) {
+                    Text("Import & Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomImportDialog = false }) {
+                    Text("Cancel")
                 }
             }
-        }
+        )
     }
 
     if (showPairingJsonDialog) {

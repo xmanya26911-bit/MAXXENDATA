@@ -55,6 +55,12 @@ data class CompanionTimelineResponse(
     val items: List<CompanionTimelineItem> = emptyList()
 )
 
+@JsonClass(generateAdapter = true)
+data class CompanionProfilePayload(
+    val updatedAt: Long = 0L,
+    val bundleJson: String = ""
+)
+
 /**
  * Primary sync target client for Windows PC Vault (`D:\MAXXENDATA`) over LAN or Tailscale.
  * Supports:
@@ -75,6 +81,7 @@ class PcVaultClient {
     private val dedupRespAdapter = moshi.adapter(CheckDedupResponse::class.java)
     private val statusRespAdapter = moshi.adapter(UploadStatusResponse::class.java)
     private val timelineRespAdapter = moshi.adapter(CompanionTimelineResponse::class.java)
+    private val profileAdapter = moshi.adapter(CompanionProfilePayload::class.java)
 
     private val discoveryClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -299,6 +306,47 @@ class PcVaultClient {
                 val raw = resp.body?.string().orEmpty()
                 val parsed = if (raw.isNotBlank()) timelineRespAdapter.fromJson(raw) else null
                 parsed?.items ?: emptyList()
+            }
+        }
+    }
+
+    suspend fun fetchCustomizationProfile(
+        baseUrl: String,
+        authToken: String
+    ): Result<CompanionProfilePayload> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/profile"
+            val req = Request.Builder()
+                .url(url)
+                .get()
+                .withAuth(authToken)
+                .build()
+            discoveryClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("PC profile fetch failed: HTTP ${resp.code}")
+                val raw = resp.body?.string().orEmpty()
+                profileAdapter.fromJson(raw) ?: CompanionProfilePayload()
+            }
+        }
+    }
+
+    suspend fun pushCustomizationProfile(
+        baseUrl: String,
+        authToken: String,
+        updatedAt: Long,
+        bundleJson: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/profile"
+            val payloadJson = profileAdapter.toJson(CompanionProfilePayload(updatedAt, bundleJson))
+            val body = payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url(url)
+                .put(body)
+                .withAuth(authToken)
+                .build()
+            discoveryClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("PC profile push failed: HTTP ${resp.code}")
+                Unit
             }
         }
     }

@@ -64,7 +64,12 @@ import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LocalVaultCustomization
+import com.example.ui.theme.VaultActionButton
+import com.example.ui.theme.VaultOutlinedActionButton
 import com.example.ui.theme.VioletLedger
+import com.example.ui.theme.densityPaddingDp
+import com.example.ui.theme.formatHeadingText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,6 +86,9 @@ fun BackupStatusScreen(
     val breakdown by viewModel.storageBreakdown.collectAsStateWithLifecycle()
     val freeUpEligible by viewModel.freeUpEligible.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val cfg = LocalVaultCustomization.current
+    val screenPad = cfg.screenPaddingDp.dp
+    val listGap = densityPaddingDp(cfg, 16)
 
     var showFreeUpConfirm by remember { mutableStateOf(false) }
 
@@ -93,251 +101,233 @@ fun BackupStatusScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(screenPad),
+        verticalArrangement = Arrangement.spacedBy(listGap)
     ) {
-        item {
-            Column(modifier = Modifier.widthIn(max = 720.dp)) {
-                Text(
-                    text = "Backup & /storages",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                Text(
-                    text = "Hybrid WorkManager Queue • 2 MB Resumable Chunks",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // 1. Hybrid Sync Engine Card
-        item {
-            LiquidGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 720.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Hybrid Sync Engine", style = MaterialTheme.typography.titleLarge)
-                    if (isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
+        if (cfg.headerStyle != "hidden") {
+            item {
+                Column(modifier = Modifier.widthIn(max = 720.dp)) {
+                    Text(
+                        text = formatHeadingText("Backup & /storages", cfg),
+                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium
+                    )
+                    if (cfg.headerStyle != "minimal") {
+                        Text(
+                            text = "Hybrid WorkManager Queue • 2 MB Resumable Chunks",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
+        }
 
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = syncMessage,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(12.dp))
-
-                // 2 Remote Target Pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TargetStatusPill(
-                        label = "PC D:\\",
-                        configured = settings.isPcConfigured,
-                        syncedCount = allMedia.count { it.pcSynced },
-                        totalCount = allMedia.size,
-                        color = EmeraldShield,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TargetStatusPill(
-                        label = "HF Bucket",
-                        configured = settings.isHfConfigured,
-                        syncedCount = allMedia.count { it.hfSynced },
-                        totalCount = allMedia.size,
-                        color = AzureCloud,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { viewModel.triggerSyncNow(forceCloudFallback = false) },
-                        enabled = !isSyncing,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("sync_now_button")
-                    ) {
-                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Sync Now")
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.triggerSyncNow(forceCloudFallback = true) },
-                        enabled = !isSyncing && settings.isHfConfigured,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("force_hf_sync_button")
-                    ) {
-                        Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Cloud Push", maxLines = 1)
-                    }
-                }
-
-                if (settings.isPcConfigured || settings.isHfConfigured) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = { viewModel.syncRemoteTimeline() },
-                        enabled = !isSyncing,
+        val visibleOrder = cfg.backupWidgetOrder.filterNot { cfg.hiddenWidgets.contains(it) }
+        visibleOrder.forEach { widgetKey ->
+            when (widgetKey) {
+                "sync_engine" -> item(key = "widget_sync_engine") {
+                    LiquidGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("pull_remote_timeline_button")
-                    ) {
-                        Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pull Existing Photos (PC / HF Bucket)")
-                    }
-                }
-            }
-        }
-
-        // 2. /storages Disk Usage Breakdown Card
-        item {
-            StoragesBreakdownCard(
-                breakdown = breakdown,
-                onPurgeStaging = { viewModel.purgeStaging() }
-            )
-        }
-
-        // 3. Safe Free-Up Space Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 720.dp)
-                    .border(
-                        1.dp,
-                        if (freeUpEligible.isNotEmpty()) EmeraldShield.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline,
-                        RoundedCornerShape(18.dp)
-                    )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteSweep,
-                            contentDescription = null,
-                            tint = EmeraldShield
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("Safe Free-Up Space", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                text = "Deletes phone camera originals ONLY when confirmed on PC D:\\ + HF Bucket",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                            .widthIn(max = 720.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${freeUpEligible.size} triple-verified item(s)",
-                                style = MaterialTheme.typography.titleMedium
+                            Text(formatHeadingText("Hybrid Sync Engine", cfg), style = MaterialTheme.typography.titleLarge)
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = syncMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TargetStatusPill(
+                                label = "PC D:\\",
+                                configured = settings.isPcConfigured,
+                                syncedCount = allMedia.count { it.pcSynced },
+                                totalCount = allMedia.size,
+                                color = EmeraldShield,
+                                modifier = Modifier.weight(1f)
                             )
-                            Text(
-                                text = formatBytes(reclaimableBytes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = EmeraldShield
+                            TargetStatusPill(
+                                label = "HF Bucket",
+                                configured = settings.isHfConfigured,
+                                syncedCount = allMedia.count { it.hfSynced },
+                                totalCount = allMedia.size,
+                                color = AzureCloud,
+                                modifier = Modifier.weight(1f)
                             )
                         }
-                    }
 
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = { showFreeUpConfirm = true },
-                        enabled = freeUpEligible.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldShield,
-                            contentColor = Color.Black
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("safe_free_up_button")
-                    ) {
-                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Safe Free-Up Space (${formatBytes(reclaimableBytes)})")
+                        Spacer(Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            VaultActionButton(
+                                onClick = { viewModel.triggerSyncNow(forceCloudFallback = false) },
+                                enabled = !isSyncing,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sync_now_button")
+                            ) {
+                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sync Now")
+                            }
+                            VaultOutlinedActionButton(
+                                onClick = { viewModel.triggerSyncNow(forceCloudFallback = true) },
+                                enabled = !isSyncing && settings.isHfConfigured,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("force_hf_sync_button")
+                            ) {
+                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Cloud Push", maxLines = 1)
+                            }
+                        }
+
+                        if (settings.isPcConfigured || settings.isHfConfigured) {
+                            Spacer(Modifier.height(10.dp))
+                            VaultOutlinedActionButton(
+                                onClick = { viewModel.syncRemoteTimeline() },
+                                enabled = !isSyncing,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pull_remote_timeline_button")
+                            ) {
+                                Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Pull Existing Photos (PC / HF Bucket)")
+                            }
+                        }
                     }
                 }
-            }
-        }
-
-        // 4. Live Upload Queue
-        item {
-            Text(
-                text = "Upload Queue (${pendingQueue.size} pending)",
-                style = MaterialTheme.typography.titleLarge
-            )
-        }
-
-        if (pendingQueue.isEmpty()) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "All vaulted items are synchronized across configured targets.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
+                "storages" -> item(key = "widget_storages") {
+                    StoragesBreakdownCard(
+                        breakdown = breakdown,
+                        onPurgeStaging = { viewModel.purgeStaging() }
                     )
                 }
-            }
-        } else {
-            items(pendingQueue.take(25), key = { it.uuid }) { item ->
-                PendingQueueRow(item)
-            }
-        }
+                "free_up" -> item(key = "widget_free_up") {
+                    LiquidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 720.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = null,
+                                tint = EmeraldShield
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(formatHeadingText("Safe Free-Up Space", cfg), style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    text = "Deletes phone camera originals ONLY when confirmed on PC D:\\ + HF Bucket",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
-        // 5. Recent Sync Logs
-        if (recentLogs.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Sync Audit Log",
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
-            items(recentLogs.take(20), key = { it.id }) { log ->
-                SyncLogRow(log)
+                        Spacer(Modifier.height(14.dp))
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${freeUpEligible.size} triple-verified item(s)",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = formatBytes(reclaimableBytes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldShield
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        VaultActionButton(
+                            onClick = { showFreeUpConfirm = true },
+                            enabled = freeUpEligible.isNotEmpty(),
+                            containerColor = EmeraldShield,
+                            contentColor = Color.Black,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("safe_free_up_button")
+                        ) {
+                            Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Safe Free-Up Space (${formatBytes(reclaimableBytes)})")
+                        }
+                    }
+                }
+                "queue" -> {
+                    item(key = "widget_queue_header") {
+                        Text(
+                            text = formatHeadingText("Upload Queue (${pendingQueue.size} pending)", cfg),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    if (pendingQueue.isEmpty()) {
+                        item(key = "widget_queue_empty") {
+                            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "All vaulted items are synchronized across configured targets.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        items(pendingQueue.take(25), key = { it.uuid }) { item ->
+                            PendingQueueRow(item)
+                        }
+                    }
+                }
+                "logs" -> {
+                    if (recentLogs.isNotEmpty()) {
+                        item(key = "widget_logs_header") {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = formatHeadingText("Sync Audit Log", cfg),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
+                        items(recentLogs.take(20), key = { it.id }) { log ->
+                            SyncLogRow(log)
+                        }
+                    }
+                }
             }
         }
     }
@@ -571,11 +561,14 @@ private fun PendingQueueRow(item: MediaItemEntity) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (item.uploadProgress in 1..99) {
+                val barCfg = LocalVaultCustomization.current
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { item.uploadProgress / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = ElectricCyan
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (barCfg.progressStyle == "thin_glow") 2.dp else 6.dp),
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
             if (!item.lastSyncError.isNullOrBlank()) {

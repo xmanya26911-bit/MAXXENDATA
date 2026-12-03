@@ -9,14 +9,31 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
@@ -29,6 +46,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -36,6 +54,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -47,7 +66,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -64,6 +85,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.storage.VaultCustomizationConfig
 import com.example.ui.VaultViewModel
 import com.example.ui.screens.BackupStatusScreen
 import com.example.ui.screens.MediaViewerScreen
@@ -73,8 +95,10 @@ import com.example.ui.screens.ThemeStudioScreen
 import com.example.ui.screens.TimelineScreen
 import com.example.ui.screens.VaultLockScreen
 import com.example.ui.theme.LiquidGlassBackdrop
+import com.example.ui.theme.LocalVaultCustomization
 import com.example.ui.theme.LocalVaultGlassStyle
 import com.example.ui.theme.MaxxendataTheme
+import com.example.ui.theme.vaultAnimMs
 import javax.crypto.Cipher
 
 private enum class VaultTab(
@@ -97,9 +121,9 @@ class MainActivity : FragmentActivity() {
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
             val useNavRail = widthSizeClass != WindowWidthSizeClass.Compact
             val vm: VaultViewModel = viewModel(factory = VaultViewModel.Factory(application))
-            val themeConfig by vm.themeConfig.collectAsStateWithLifecycle()
+            val customization by vm.customization.collectAsStateWithLifecycle()
 
-            MaxxendataTheme(themeConfig = themeConfig) {
+            MaxxendataTheme(customization = customization) {
                 LiquidGlassBackdrop {
                     MaxxendataRoot(
                         activity = this@MainActivity,
@@ -170,9 +194,15 @@ private fun MaxxendataRoot(
     var showPreUnlockQrScanner by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val customCfgForToast = LocalVaultCustomization.current
     LaunchedEffect(statusBanner) {
         val msg = statusBanner ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(msg)
+        val isImportant = msg.contains("failed", ignoreCase = true) ||
+            msg.contains("error", ignoreCase = true) ||
+            msg.contains("invalid", ignoreCase = true)
+        if (customCfgForToast.showStatusBanners || isImportant) {
+            snackbarHostState.showSnackbar(msg)
+        }
         viewModel.clearBanner()
     }
 
@@ -282,13 +312,76 @@ private fun MaxxendataRoot(
         currentRoute == VaultTab.SETTINGS.route
 
     val glass = LocalVaultGlassStyle.current
+    val cfg = LocalVaultCustomization.current
+
+    val orderedTabs = remember(cfg.navOrder) {
+        val byRoute = VaultTab.entries.associateBy { it.route }
+        val custom = cfg.navOrder.mapNotNull { byRoute[it] }
+        custom + VaultTab.entries.filterNot { it in custom }
+    }
+    val effectiveNavPosition = if (useNavRail) "left_rail" else cfg.navPosition
+    val animDuration = vaultAnimMs(240, cfg)
+
+    val navigateToTab: (VaultTab) -> Unit = { tab ->
+        navController.navigate(tab.route) {
+            popUpTo(VaultTab.TIMELINE.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            if (showChrome && effectiveNavPosition == "top") {
+                Surface(
+                    color = glass.cardContainerColor,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .border(1.dp, glass.specularBorderBrush, RoundedCornerShape(glass.cornerRadius)),
+                    shape = RoundedCornerShape(glass.cornerRadius)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        orderedTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(glass.buttonRadius))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                    )
+                                    .clickable { navigateToTab(tab) }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("nav_top_${tab.route}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TabIcon(tab, selected, cfg.iconStyle)
+                                if (cfg.navShowLabels) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         bottomBar = {
-            if (showChrome && !useNavRail) {
+            if (showChrome && effectiveNavPosition == "bottom") {
                 NavigationBar(
                     containerColor = glass.cardContainerColor,
                     tonalElevation = 0.dp,
@@ -307,21 +400,67 @@ private fun MaxxendataRoot(
                         )
                     }
                 ) {
-                    VaultTab.entries.forEach { tab ->
+                    orderedTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         NavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(VaultTab.TIMELINE.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { TabIcon(tab, selected) },
-                            label = { Text(tab.label) },
+                            onClick = { navigateToTab(tab) },
+                            icon = { TabIcon(tab, selected, cfg.iconStyle) },
+                            label = if (cfg.navShowLabels) {
+                                { Text(tab.label) }
+                            } else null,
                             modifier = Modifier.testTag("nav_tab_${tab.route}")
                         )
+                    }
+                }
+            } else if (showChrome && effectiveNavPosition == "floating_pill") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        color = glass.cardContainerColor,
+                        shape = RoundedCornerShape(30.dp),
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, glass.specularBorderBrush, RoundedCornerShape(30.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            orderedTabs.forEach { tab ->
+                                val selected = currentRoute == tab.route
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                        )
+                                        .clickable { navigateToTab(tab) }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .testTag("nav_tab_${tab.route}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TabIcon(tab, selected, cfg.iconStyle)
+                                    if (cfg.navShowLabels) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -332,21 +471,17 @@ private fun MaxxendataRoot(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (showChrome && useNavRail) {
+            if (showChrome && effectiveNavPosition == "left_rail") {
                 NavigationRail(containerColor = glass.cardContainerColor) {
-                    VaultTab.entries.forEach { tab ->
+                    orderedTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         NavigationRailItem(
                             selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(VaultTab.TIMELINE.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { TabIcon(tab, selected) },
-                            label = { Text(tab.label) },
+                            onClick = { navigateToTab(tab) },
+                            icon = { TabIcon(tab, selected, cfg.iconStyle) },
+                            label = if (cfg.navShowLabels) {
+                                { Text(tab.label) }
+                            } else null,
                             modifier = Modifier.testTag("nav_rail_${tab.route}")
                         )
                     }
@@ -356,7 +491,37 @@ private fun MaxxendataRoot(
             NavHost(
                 navController = navController,
                 startDestination = VaultTab.TIMELINE.route,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                enterTransition = {
+                    when {
+                        cfg.reducedMotion || cfg.pageTransition == "none" -> EnterTransition.None
+                        cfg.pageTransition == "slide" -> slideInHorizontally(tween(animDuration)) { it / 3 } + fadeIn(tween(animDuration))
+                        cfg.pageTransition == "scale" -> scaleIn(tween(animDuration), initialScale = 0.94f) + fadeIn(tween(animDuration))
+                        else -> fadeIn(tween(animDuration))
+                    }
+                },
+                exitTransition = {
+                    when {
+                        cfg.reducedMotion || cfg.pageTransition == "none" -> ExitTransition.None
+                        cfg.pageTransition == "slide" -> slideOutHorizontally(tween(animDuration)) { -it / 4 } + fadeOut(tween(animDuration))
+                        cfg.pageTransition == "scale" -> scaleOut(tween(animDuration), targetScale = 1.03f) + fadeOut(tween(animDuration))
+                        else -> fadeOut(tween(animDuration))
+                    }
+                },
+                popEnterTransition = {
+                    when {
+                        cfg.reducedMotion || cfg.pageTransition == "none" -> EnterTransition.None
+                        cfg.pageTransition == "slide" -> slideInHorizontally(tween(animDuration)) { -it / 3 } + fadeIn(tween(animDuration))
+                        else -> fadeIn(tween(animDuration))
+                    }
+                },
+                popExitTransition = {
+                    when {
+                        cfg.reducedMotion || cfg.pageTransition == "none" -> ExitTransition.None
+                        cfg.pageTransition == "slide" -> slideOutHorizontally(tween(animDuration)) { it / 3 } + fadeOut(tween(animDuration))
+                        else -> fadeOut(tween(animDuration))
+                    }
+                }
             ) {
                 composable(VaultTab.TIMELINE.route) {
                     TimelineScreen(
@@ -421,11 +586,12 @@ private fun MaxxendataRoot(
 }
 
 @Composable
-private fun TabIcon(tab: VaultTab, selected: Boolean) {
+private fun TabIcon(tab: VaultTab, selected: Boolean, iconStyle: String = "filled") {
+    val useFilled = selected && iconStyle != "outlined"
     val icon = when (tab) {
-        VaultTab.TIMELINE -> if (selected) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary
-        VaultTab.BACKUP -> if (selected) Icons.Filled.CloudSync else Icons.Outlined.CloudSync
-        VaultTab.SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+        VaultTab.TIMELINE -> if (useFilled) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary
+        VaultTab.BACKUP -> if (useFilled) Icons.Filled.CloudSync else Icons.Outlined.CloudSync
+        VaultTab.SETTINGS -> if (useFilled) Icons.Filled.Settings else Icons.Outlined.Settings
     }
     Icon(imageVector = icon, contentDescription = tab.label)
 }

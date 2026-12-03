@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.storage.VaultCustomizationConfig
 
 val SpaceGroteskFontFamily = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),
@@ -26,72 +27,112 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Medium)
 )
 
-val MaxxendataTypography = Typography(
-    displaySmall = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.1.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.15.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = SpaceGroteskFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.3.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.2.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.2.sp
+fun resolveVaultFontFamily(key: String, isHeading: Boolean = false): FontFamily = when (key.lowercase()) {
+    "inter" -> InterFontFamily
+    "jetbrains_mono" -> JetBrainsMonoFontFamily
+    "system" -> FontFamily.SansSerif
+    "serif" -> FontFamily.Serif
+    else -> if (isHeading) SpaceGroteskFontFamily else InterFontFamily
+}
+
+private fun shiftWeight(base: Int, shift: Int): FontWeight {
+    val clamped = (base + shift).coerceIn(300, 800)
+    return when {
+        clamped < 350 -> FontWeight.Light
+        clamped < 450 -> FontWeight.Normal
+        clamped < 550 -> FontWeight.Medium
+        clamped < 650 -> FontWeight.SemiBold
+        else -> FontWeight.Bold
+    }
+}
+
+fun buildDynamicTypography(config: VaultCustomizationConfig): Typography {
+    val clean = config.normalized()
+    val fs = clean.fontScale
+    val lh = clean.lineHeightScale
+    val ls = clean.letterSpacingSp
+    val ws = clean.fontWeightShift
+    val headingFont = resolveVaultFontFamily(clean.fontFamily, isHeading = true)
+    val bodyFont = resolveVaultFontFamily(clean.fontFamily, isHeading = false)
+    val monoFont = if (clean.fontFamily == "serif") FontFamily.Serif else JetBrainsMonoFontFamily
+    val buttonWeight = when (clean.buttonFontWeight) {
+        "normal" -> FontWeight.Normal
+        "bold" -> FontWeight.Bold
+        else -> FontWeight.SemiBold
+    }
+
+    return Typography(
+        displaySmall = TextStyle(
+            fontFamily = headingFont,
+            fontWeight = shiftWeight(700, ws),
+            fontSize = (32f * fs).sp,
+            lineHeight = (38f * fs * lh).sp,
+            letterSpacing = (-0.5f + ls).sp
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = headingFont,
+            fontWeight = shiftWeight(600, ws),
+            fontSize = (24f * fs).sp,
+            lineHeight = (30f * fs * lh).sp,
+            letterSpacing = (-0.2f + ls).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = headingFont,
+            fontWeight = shiftWeight(600, ws),
+            fontSize = (20f * fs).sp,
+            lineHeight = (26f * fs * lh).sp,
+            letterSpacing = ls.sp
+        ),
+        titleLarge = TextStyle(
+            fontFamily = headingFont,
+            fontWeight = shiftWeight(600, ws),
+            fontSize = (18f * fs).sp,
+            lineHeight = (24f * fs * lh).sp,
+            letterSpacing = ls.sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = shiftWeight(600, ws),
+            fontSize = (15f * fs).sp,
+            lineHeight = (21f * fs * lh).sp,
+            letterSpacing = (0.1f + ls).sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = shiftWeight(400, ws),
+            fontSize = (15f * fs).sp,
+            lineHeight = (22f * fs * lh).sp,
+            letterSpacing = (0.15f + ls).sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = shiftWeight(400, ws),
+            fontSize = (13f * fs).sp,
+            lineHeight = (19f * fs * lh).sp,
+            letterSpacing = ls.sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = headingFont,
+            fontWeight = buttonWeight,
+            fontSize = (13f * fs).sp,
+            lineHeight = (18f * fs * lh).sp,
+            letterSpacing = (0.3f + ls).sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = monoFont,
+            fontWeight = shiftWeight(500, ws),
+            fontSize = (11f * fs).sp,
+            lineHeight = (15f * fs * lh).sp,
+            letterSpacing = (0.2f + ls).sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = monoFont,
+            fontWeight = shiftWeight(400, ws),
+            fontSize = (10f * fs).sp,
+            lineHeight = (13f * fs * lh).sp,
+            letterSpacing = (0.2f + ls).sp
+        )
     )
-)
+}
+
+val MaxxendataTypography: Typography = buildDynamicTypography(VaultCustomizationConfig())

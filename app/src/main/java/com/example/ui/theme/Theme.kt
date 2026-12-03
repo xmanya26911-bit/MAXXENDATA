@@ -14,51 +14,79 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.storage.VaultCustomizationConfig
 import com.example.storage.VaultThemeConfig
 
 data class VaultGlassStyle(
     val primary: Color = ElectricCyan,
     val secondary: Color = AzureCloud,
+    val accent: Color = VioletLedger,
     val surfaceTint: Color = ObsidianBg,
+    val surfaceColor: Color = CarbonSurface,
+    val customBorder: Color? = null,
     val glassIntensity: Float = 0.78f,
+    val surfaceOpacity: Float = 0.68f,
     val cornerRadius: Dp = 20.dp,
+    val buttonRadius: Dp = 14.dp,
+    val buttonHeight: Dp = 48.dp,
+    val borderWidth: Dp = 1.dp,
+    val cardElevation: Dp = 6.dp,
     val blurIntensity: Float = 0.85f,
-    val isDark: Boolean = true
+    val gradientEnabled: Boolean = true,
+    val gradientAngleDeg: Int = 135,
+    val highContrastMode: Boolean = false,
+    val isDark: Boolean = true,
+    val isAmoled: Boolean = false
 ) {
     val cardContainerColor: Color
-        get() = if (isDark) {
-            lerp(CarbonSurface, surfaceTint, 0.35f).copy(alpha = (0.90f - glassIntensity * 0.36f).coerceIn(0.46f, 0.94f))
-        } else {
-            lerp(LightSurface, surfaceTint, 0.14f).copy(alpha = (0.94f - glassIntensity * 0.28f).coerceIn(0.62f, 0.96f))
+        get() {
+            val effectiveAlpha = if (highContrastMode) {
+                0.96f
+            } else {
+                (surfaceOpacity - glassIntensity * 0.22f).coerceIn(0.32f, 0.96f)
+            }
+            return when {
+                isAmoled -> lerp(Color(0xFF05070B), surfaceColor, 0.35f).copy(alpha = effectiveAlpha.coerceAtLeast(0.75f))
+                isDark -> lerp(surfaceColor, surfaceTint, 0.28f).copy(alpha = effectiveAlpha)
+                else -> lerp(LightSurface, surfaceColor, 0.16f).copy(alpha = (effectiveAlpha + 0.16f).coerceIn(0.62f, 0.98f))
+            }
         }
 
     val elevatedContainerColor: Color
-        get() = if (isDark) {
-            lerp(CarbonElevated, primary, 0.06f).copy(alpha = (0.86f - glassIntensity * 0.28f).coerceIn(0.50f, 0.90f))
-        } else {
-            lerp(LightSurfaceVariant, primary, 0.05f).copy(alpha = (0.92f - glassIntensity * 0.20f).coerceIn(0.68f, 0.94f))
+        get() = when {
+            isAmoled -> Color(0xFF0D1117).copy(alpha = 0.92f)
+            isDark -> lerp(CarbonElevated, primary, 0.08f).copy(alpha = (surfaceOpacity + 0.12f).coerceIn(0.45f, 0.96f))
+            else -> lerp(LightSurfaceVariant, primary, 0.06f).copy(alpha = 0.90f)
         }
 
     val specularBorderBrush: Brush
-        get() = Brush.linearGradient(
-            colors = if (isDark) {
-                listOf(
-                    Color.White.copy(alpha = 0.18f + glassIntensity * 0.16f),
-                    primary.copy(alpha = 0.14f + glassIntensity * 0.14f),
-                    Color.White.copy(alpha = 0.05f),
-                    secondary.copy(alpha = 0.14f + glassIntensity * 0.10f)
-                )
-            } else {
-                listOf(
-                    Color.White.copy(alpha = 0.85f),
-                    primary.copy(alpha = 0.24f),
-                    Color.Black.copy(alpha = 0.08f)
-                )
+        get() {
+            val fixed = customBorder
+            if (fixed != null) {
+                val boosted = if (highContrastMode) fixed else fixed.copy(alpha = 0.85f)
+                return Brush.linearGradient(colors = listOf(boosted, boosted.copy(alpha = 0.55f), boosted))
             }
-        )
+            return Brush.linearGradient(
+                colors = when {
+                    highContrastMode -> listOf(Color.White.copy(alpha = 0.8f), primary)
+                    isDark -> listOf(
+                        Color.White.copy(alpha = 0.18f + glassIntensity * 0.18f),
+                        primary.copy(alpha = 0.14f + glassIntensity * 0.16f),
+                        Color.White.copy(alpha = 0.05f),
+                        secondary.copy(alpha = 0.14f + glassIntensity * 0.12f)
+                    )
+                    else -> listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        primary.copy(alpha = 0.28f),
+                        Color.Black.copy(alpha = 0.10f)
+                    )
+                }
+            )
+        }
 }
 
 val LocalVaultGlassStyle = staticCompositionLocalOf { VaultGlassStyle() }
+val LocalVaultCustomization = staticCompositionLocalOf { VaultCustomizationConfig() }
 
 fun parseHexColorOrDefault(rawHex: String, fallback: Color): Color {
     val cleaned = rawHex.trim().removePrefix("#")
@@ -71,102 +99,167 @@ fun contrastForeground(background: Color): Color {
     return if (background.luminance() > 0.45f) Color(0xFF071018) else Color.White
 }
 
-fun buildDynamicVaultColorScheme(
-    config: VaultThemeConfig,
+fun buildDynamicColorScheme(
+    config: VaultCustomizationConfig,
     isDark: Boolean
 ): ColorScheme {
     val clean = config.normalized()
+    val isAmoled = clean.appearanceMode == "amoled"
     val primary = parseHexColorOrDefault(clean.primaryHex, if (isDark) ElectricCyan else LightPrimaryTeal)
     val secondary = parseHexColorOrDefault(clean.secondaryHex, AzureCloud)
-    val tint = parseHexColorOrDefault(clean.surfaceTintHex, if (isDark) ObsidianBg else LightBg)
-    val glassAlpha = (0.90f - clean.glassIntensity * 0.34f).coerceIn(0.48f, 0.94f)
+    val accent = parseHexColorOrDefault(clean.accentHex, VioletLedger)
+    val tint = parseHexColorOrDefault(clean.backgroundHex, if (isDark) ObsidianBg else LightBg)
+    val surfaceCustom = parseHexColorOrDefault(clean.surfaceHex, if (isDark) CarbonSurface else LightSurface)
 
-    return if (isDark) {
-        val bgBase = lerp(ObsidianBg, tint, 0.65f)
-        val surfaceBase = lerp(CarbonSurface, tint, 0.42f).copy(alpha = glassAlpha)
-        val surfaceVar = lerp(CarbonElevated, primary, 0.08f).copy(alpha = (glassAlpha + 0.06f).coerceAtMost(0.95f))
+    val customTextPrimary = if (clean.textPrimaryHex != "auto") {
+        parseHexColorOrDefault(clean.textPrimaryHex, if (isDark) SlateTextPrimary else LightTextPrimary)
+    } else null
+    val customTextSecondary = if (clean.textSecondaryHex != "auto") {
+        parseHexColorOrDefault(clean.textSecondaryHex, if (isDark) SlateTextSecondary else LightTextSecondary)
+    } else null
+    val customBorder = if (clean.borderHex != "auto") {
+        parseHexColorOrDefault(clean.borderHex, if (isDark) CarbonOutline else LightOutline)
+    } else null
+
+    val surfaceAlpha = if (clean.highContrastMode) 0.96f else (clean.surfaceOpacity - clean.glassIntensity * 0.16f).coerceIn(0.42f, 0.96f)
+
+    return if (isDark || isAmoled) {
+        val bgBase = if (isAmoled) Color.Black else lerp(ObsidianBg, tint, 0.72f)
+        val surfaceBase = (if (isAmoled) Color(0xFF06080D) else lerp(surfaceCustom, tint, 0.30f)).copy(alpha = surfaceAlpha)
+        val surfaceVar = (if (isAmoled) Color(0xFF0E131B) else lerp(CarbonElevated, primary, 0.08f)).copy(alpha = (surfaceAlpha + 0.08f).coerceAtMost(0.96f))
+        val textPrim = customTextPrimary ?: if (clean.highContrastMode) Color.White else SlateTextPrimary
+        val textSec = customTextSecondary ?: if (clean.highContrastMode) Color(0xFFCBD5E1) else SlateTextSecondary
+        val outlineCol = customBorder ?: if (clean.highContrastMode) primary.copy(alpha = 0.75f) else lerp(CarbonOutline, primary, 0.24f).copy(alpha = 0.65f)
+
         darkColorScheme(
             primary = primary,
             onPrimary = contrastForeground(primary),
             primaryContainer = lerp(bgBase, primary, 0.28f),
-            onPrimaryContainer = lerp(primary, Color.White, 0.55f),
+            onPrimaryContainer = lerp(primary, Color.White, 0.58f),
             secondary = secondary,
             onSecondary = contrastForeground(secondary),
             secondaryContainer = surfaceVar,
-            onSecondaryContainer = SlateTextPrimary,
-            tertiary = lerp(primary, secondary, 0.5f),
-            onTertiary = contrastForeground(lerp(primary, secondary, 0.5f)),
+            onSecondaryContainer = textPrim,
+            tertiary = accent,
+            onTertiary = contrastForeground(accent),
             background = bgBase,
-            onBackground = SlateTextPrimary,
+            onBackground = textPrim,
             surface = surfaceBase,
-            onSurface = SlateTextPrimary,
+            onSurface = textPrim,
             surfaceVariant = surfaceVar,
-            onSurfaceVariant = SlateTextSecondary,
-            outline = lerp(CarbonOutline, primary, 0.22f).copy(alpha = 0.65f),
+            onSurfaceVariant = textSec,
+            outline = outlineCol,
             error = CrimsonAlert,
             onError = Color.White
         )
     } else {
-        val lightBgBase = lerp(LightBg, tint, 0.14f)
-        val lightSurfaceBase = lerp(LightSurface, tint, 0.08f).copy(alpha = (0.94f - clean.glassIntensity * 0.24f).coerceIn(0.66f, 0.96f))
-        val lightPrimary = lerp(primary, Color(0xFF0A2533), 0.18f)
-        val lightSecondary = lerp(secondary, Color(0xFF0A2533), 0.15f)
+        val lightBgBase = lerp(LightBg, tint, 0.16f)
+        val lightSurfaceBase = lerp(LightSurface, surfaceCustom, 0.12f).copy(alpha = (surfaceAlpha + 0.14f).coerceIn(0.66f, 0.98f))
+        val lightPrimary = lerp(primary, Color(0xFF0A2533), 0.16f)
+        val lightSecondary = lerp(secondary, Color(0xFF0A2533), 0.14f)
+        val textPrim = customTextPrimary ?: LightTextPrimary
+        val textSec = customTextSecondary ?: LightTextSecondary
+        val outlineCol = customBorder ?: if (clean.highContrastMode) Color(0xFF334155) else LightOutline
+
         lightColorScheme(
             primary = lightPrimary,
             onPrimary = contrastForeground(lightPrimary),
-            primaryContainer = lerp(Color.White, primary, 0.22f),
+            primaryContainer = lerp(Color.White, primary, 0.24f),
             onPrimaryContainer = Color(0xFF06232B),
             secondary = lightSecondary,
             onSecondary = contrastForeground(lightSecondary),
-            secondaryContainer = LightSurfaceVariant,
-            onSecondaryContainer = LightTextPrimary,
-            tertiary = Color(0xFF6D28D9),
-            onTertiary = Color.White,
+            secondaryContainer = LightSurfaceVariant.copy(alpha = 0.88f),
+            onSecondaryContainer = textPrim,
+            tertiary = accent,
+            onTertiary = contrastForeground(accent),
             background = lightBgBase,
-            onBackground = LightTextPrimary,
+            onBackground = textPrim,
             surface = lightSurfaceBase,
-            onSurface = LightTextPrimary,
-            surfaceVariant = LightSurfaceVariant.copy(alpha = 0.85f),
-            onSurfaceVariant = LightTextSecondary,
-            outline = LightOutline,
+            onSurface = textPrim,
+            surfaceVariant = LightSurfaceVariant.copy(alpha = 0.88f),
+            onSurfaceVariant = textSec,
+            outline = outlineCol,
             error = CrimsonAlert,
             onError = Color.White
         )
     }
 }
 
+fun buildDynamicVaultColorScheme(
+    config: VaultThemeConfig,
+    isDark: Boolean
+): ColorScheme {
+    return buildDynamicColorScheme(VaultCustomizationConfig.fromLegacyThemeConfig(config), isDark)
+}
+
 @Composable
 fun MaxxendataTheme(
-    themeConfig: VaultThemeConfig = VaultThemeConfig(),
+    customization: VaultCustomizationConfig = VaultCustomizationConfig(),
     systemDark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val clean = themeConfig.normalized()
-    val useDark = when (clean.darkMode) {
+    val clean = customization.normalized()
+    val isAmoled = clean.appearanceMode == "amoled"
+    val useDark = when (clean.appearanceMode) {
         "light" -> false
-        "dark" -> true
+        "dark", "amoled" -> true
         else -> systemDark
     }
     val primary = parseHexColorOrDefault(clean.primaryHex, ElectricCyan)
     val secondary = parseHexColorOrDefault(clean.secondaryHex, AzureCloud)
-    val surfaceTint = parseHexColorOrDefault(clean.surfaceTintHex, if (useDark) ObsidianBg else LightBg)
+    val accent = parseHexColorOrDefault(clean.accentHex, VioletLedger)
+    val bgTint = parseHexColorOrDefault(clean.backgroundHex, if (useDark) ObsidianBg else LightBg)
+    val surfColor = parseHexColorOrDefault(clean.surfaceHex, if (useDark) CarbonSurface else LightSurface)
+    val customBorder = if (clean.borderHex != "auto") parseHexColorOrDefault(clean.borderHex, CarbonOutline) else null
+
+    val effectiveBtnHeight = if (clean.largeTouchTargets) maxOf(clean.buttonHeightDp, 54) else clean.buttonHeightDp
 
     val glassStyle = VaultGlassStyle(
         primary = primary,
         secondary = secondary,
-        surfaceTint = surfaceTint,
+        accent = accent,
+        surfaceTint = bgTint,
+        surfaceColor = surfColor,
+        customBorder = customBorder,
         glassIntensity = clean.glassIntensity,
+        surfaceOpacity = clean.surfaceOpacity,
         cornerRadius = clean.cornerRadiusDp.dp,
+        buttonRadius = clean.buttonRadiusDp.dp,
+        buttonHeight = effectiveBtnHeight.dp,
+        borderWidth = clean.borderWidthDp.dp,
+        cardElevation = clean.cardElevationDp.dp,
         blurIntensity = clean.blurIntensity,
-        isDark = useDark
+        gradientEnabled = clean.gradientEnabled,
+        gradientAngleDeg = clean.gradientAngleDeg,
+        highContrastMode = clean.highContrastMode,
+        isDark = useDark,
+        isAmoled = isAmoled
     )
-    val colorScheme = buildDynamicVaultColorScheme(clean, useDark)
 
-    CompositionLocalProvider(LocalVaultGlassStyle provides glassStyle) {
+    val colorScheme = buildDynamicColorScheme(clean, useDark)
+    val typography = buildDynamicTypography(clean)
+
+    CompositionLocalProvider(
+        LocalVaultGlassStyle provides glassStyle,
+        LocalVaultCustomization provides clean
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = MaxxendataTypography,
+            typography = typography,
             content = content
         )
     }
+}
+
+@Composable
+fun MaxxendataTheme(
+    themeConfig: VaultThemeConfig,
+    systemDark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    MaxxendataTheme(
+        customization = VaultCustomizationConfig.fromLegacyThemeConfig(themeConfig),
+        systemDark = systemDark,
+        content = content
+    )
 }

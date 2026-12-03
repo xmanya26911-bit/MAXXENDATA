@@ -17,9 +17,14 @@ import com.example.data.repository.VaultRepository
 import com.example.ota.OtaCheckResult
 import com.example.ota.OtaReleaseInfo
 import com.example.ota.OtaUpdaterClient
+import com.example.storage.SavedCustomizationProfile
 import com.example.storage.StorageBreakdown
+import com.example.storage.VaultCustomizationConfig
 import com.example.storage.VaultSettingsSnapshot
 import com.example.storage.VaultThemeConfig
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -115,6 +120,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val _themeConfig = MutableStateFlow(prefs.getThemeConfig())
     val themeConfig: StateFlow<VaultThemeConfig> = _themeConfig.asStateFlow()
 
+    private val _customization = MutableStateFlow(prefs.getCustomizationConfig())
+    val customization: StateFlow<VaultCustomizationConfig> = _customization.asStateFlow()
+
+    private val _activeProfileId = MutableStateFlow(prefs.activeProfileId)
+    val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
+
+    private val _savedProfiles = MutableStateFlow(
+        VaultCustomizationConfig.builtInPresets() + prefs.getUserProfiles()
+    )
+    val savedProfiles: StateFlow<List<SavedCustomizationProfile>> = _savedProfiles.asStateFlow()
+
+    private val undoStack = ArrayDeque<VaultCustomizationConfig>()
+    private val redoStack = ArrayDeque<VaultCustomizationConfig>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
     init {
         viewModelScope.launch {
             allMedia.collect {
@@ -167,6 +190,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 viewModelScope.launch {
                     val pulled = repo.syncRemoteTimelineToPhone().getOrDefault(0)
+                    repo.syncCustomizationProfile().onSuccess { remoteCfg ->
+                        _customization.value = remoteCfg
+                        _themeConfig.value = remoteCfg.toLegacyThemeConfig()
+                        refreshProfilesList()
+                    }
                     if (pulled > 0) {
                         refreshStorageAndFreeUp()
                         _statusBanner.value = "Loaded $pulled item(s) onto timeline"
@@ -287,6 +315,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             syncScheduler.triggerImmediateSync(forceCloudFallback)
             val res = repo.runHybridSync(forceCloudFallback = forceCloudFallback)
+            val syncedCfg = prefs.getCustomizationConfig()
+            _customization.value = syncedCfg
+            _themeConfig.value = syncedCfg.toLegacyThemeConfig()
+            refreshProfilesList()
             refreshStorageAndFreeUp()
             _statusBanner.value = res.fold(
                 onSuccess = { it.message.ifBlank { "Hybrid sync completed" } },
@@ -594,28 +626,287 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getCurrentThemeJson(): String = prefs.serializeThemeJson(_themeConfig.value)
 
-    fun previewThemeJson(rawJson: String) {
-        val parsed = prefs.parseThemeJson(rawJson) ?: return
-        _themeConfig.value = parsed
+    fun getCurrentCustomizationJson(): String = prefs.serializeCustomizationJson(_customization.value)
+
+    fun getStudioBootstrapJson(): String {
+        val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+        val adapter = moshi.adapter(StudioBootstrapPayload::class.java)
+        return adapter.toJson(
+            StudioBootstrapPayload(
+                activeConfig = _customization.value,
+                activeProfileId = _activeProfileId.value,
+                savedProfiles = _savedProfiles.value,
+                canUndo = _canUndo.value,
+                canRedo = _canRedo.value
+            )
+        )
     }
 
-    fun saveThemeJson(rawJson: String) {
-        val parsed = prefs.parseThemeJson(rawJson) ?: return
-        val saved = prefs.saveThemeConfig(parsed)
-        _themeConfig.value = saved
-        refreshSettingsAndStorage()
-        _statusBanner.value = "Applied Liquid Glass theme (${saved.primaryHex})"
+    private fun pushUndoSnapshot(prev: VaultCustomizationConfig) {
+        if (undoStack.lastOrNull() == prev) return
+        if (undoStack.size >= 30) undoStack.removeFirst()
+        undoStack.addLast(prev)
+        redoStack.clear()
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = false
     }
+
+    private fun refreshProfilesList() {
+        _savedProfiles.value = VaultCustomizationConfig.builtInPresets() + prefs.getUserProfiles()
+    }
+
+    fun previewCustomizationJson(rawJson: String) {
+        val parsed = prefs.parseCustomizationJson(rawJson) ?: return
+        val current = _customization.value
+        if (parsed == current) return
+        pushUndoSnapshot(current)
+        _customization.value = parsed
+        _themeConfig.value = parsed.toLegacyThemeConfig()
+    }
+
+    fun updateCustomization(
+        persist: Boolean = true,
+        transform: (VaultCustomizationConfig) -> VaultCustomizationConfig
+    ) {
+        val current = _customization.value
+        val next = transform(current).normalized()
+        if (next == current) return
+        pushUndoSnapshot(current)
+        if (persist) {
+            val saved = prefs.saveCustomizationConfig(next.copy(updatedAt = System.currentTimeMillis()))
+            _customization.value = saved
+            _themeConfig.value = saved.toLegacyThemeConfig()
+            syncProfileInBackground()
+        } else {
+            _customization.value = next
+            _themeConfig.value = next.toLegacyThemeConfig()
+        }
+    }
+
+    fun saveCustomizationJson(rawJson: String) {
+        val parsed = prefs.parseCustomizationJson(rawJson) ?: return
+        val saved = prefs.saveCustomizationConfig(parsed.copy(updatedAt = System.currentTimeMillis()))
+        _customization.value = saved
+        _themeConfig.value = saved.toLegacyThemeConfig()
+        refreshSettingsAndStorage()
+        syncProfileInBackground()
+        _statusBanner.value = "Saved customization (${saved.primaryHex})"
+    }
+
+    fun undoCustomization(): Boolean {
+        if (undoStack.isEmpty()) return false
+        val previous = undoStack.removeLast()
+        redoStack.addLast(_customization.value)
+        _customization.value = previous
+        _themeConfig.value = previous.toLegacyThemeConfig()
+        prefs.saveCustomizationConfig(previous.copy(updatedAt = System.currentTimeMillis()))
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+        syncProfileInBackground()
+        return true
+    }
+
+    fun redoCustomization(): Boolean {
+        if (redoStack.isEmpty()) return false
+        val next = redoStack.removeLast()
+        undoStack.addLast(_customization.value)
+        _customization.value = next
+        _themeConfig.value = next.toLegacyThemeConfig()
+        prefs.saveCustomizationConfig(next.copy(updatedAt = System.currentTimeMillis()))
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+        syncProfileInBackground()
+        return true
+    }
+
+    fun selectProfile(profileId: String) {
+        val found = _savedProfiles.value.firstOrNull { it.id == profileId } ?: return
+        pushUndoSnapshot(_customization.value)
+        prefs.activeProfileId = found.id
+        _activeProfileId.value = found.id
+        val saved = prefs.saveCustomizationConfig(found.config.copy(updatedAt = System.currentTimeMillis()))
+        _customization.value = saved
+        _themeConfig.value = saved.toLegacyThemeConfig()
+        syncProfileInBackground()
+        _statusBanner.value = "Switched profile: ${found.name}"
+    }
+
+    fun saveAsNewProfile(name: String): SavedCustomizationProfile? {
+        val cleanName = name.trim().take(40)
+        if (cleanName.isBlank()) return null
+        val id = "user_${System.currentTimeMillis()}"
+        val profile = SavedCustomizationProfile(
+            id = id,
+            name = cleanName,
+            updatedAt = System.currentTimeMillis(),
+            isBuiltIn = false,
+            config = _customization.value.normalized()
+        )
+        val updated = prefs.getUserProfiles() + profile
+        prefs.saveUserProfiles(updated)
+        prefs.activeProfileId = id
+        _activeProfileId.value = id
+        refreshProfilesList()
+        syncProfileInBackground()
+        _statusBanner.value = "Saved profile '$cleanName'"
+        return profile
+    }
+
+    fun renameProfile(profileId: String, newName: String) {
+        val clean = newName.trim().take(40)
+        if (clean.isBlank()) return
+        val updated = prefs.getUserProfiles().map {
+            if (it.id == profileId) it.copy(name = clean, updatedAt = System.currentTimeMillis()) else it
+        }
+        prefs.saveUserProfiles(updated)
+        refreshProfilesList()
+        syncProfileInBackground()
+        _statusBanner.value = "Renamed profile to '$clean'"
+    }
+
+    fun duplicateProfile(profileId: String) {
+        val source = _savedProfiles.value.firstOrNull { it.id == profileId } ?: return
+        val newId = "user_${System.currentTimeMillis()}"
+        val copy = SavedCustomizationProfile(
+            id = newId,
+            name = "${source.name} Copy".take(40),
+            updatedAt = System.currentTimeMillis(),
+            isBuiltIn = false,
+            config = source.config.normalized()
+        )
+        prefs.saveUserProfiles(prefs.getUserProfiles() + copy)
+        refreshProfilesList()
+        syncProfileInBackground()
+        _statusBanner.value = "Duplicated '${source.name}'"
+    }
+
+    fun deleteProfile(profileId: String) {
+        val updated = prefs.getUserProfiles().filterNot { it.id == profileId }
+        prefs.saveUserProfiles(updated)
+        if (_activeProfileId.value == profileId) {
+            prefs.activeProfileId = "preset_obsidian_glass"
+            _activeProfileId.value = "preset_obsidian_glass"
+        }
+        refreshProfilesList()
+        syncProfileInBackground()
+        _statusBanner.value = "Deleted profile"
+    }
+
+    fun exportCustomizationBundleJson(): String = prefs.exportFullBundleJson()
+
+    fun importCustomizationBundleJson(rawJson: String): Result<VaultCustomizationConfig> {
+        val parsed = prefs.parseCustomizationJson(rawJson)
+            ?: return Result.failure(IllegalArgumentException("Invalid customization JSON"))
+        pushUndoSnapshot(_customization.value)
+        val saved = prefs.saveCustomizationConfig(parsed.copy(updatedAt = System.currentTimeMillis()))
+        _customization.value = saved
+        _themeConfig.value = saved.toLegacyThemeConfig()
+        refreshProfilesList()
+        syncProfileInBackground()
+        _statusBanner.value = "Imported customization JSON (${saved.primaryHex})"
+        return Result.success(saved)
+    }
+
+    fun resetCategory(category: String) {
+        val def = VaultCustomizationConfig()
+        updateCustomization(persist = true) { cur ->
+            when (category.lowercase()) {
+                "colors" -> cur.copy(
+                    appearanceMode = def.appearanceMode,
+                    primaryHex = def.primaryHex,
+                    secondaryHex = def.secondaryHex,
+                    accentHex = def.accentHex,
+                    backgroundHex = def.backgroundHex,
+                    surfaceHex = def.surfaceHex,
+                    textPrimaryHex = def.textPrimaryHex,
+                    textSecondaryHex = def.textSecondaryHex,
+                    borderHex = def.borderHex,
+                    gradientEnabled = def.gradientEnabled,
+                    gradientAngleDeg = def.gradientAngleDeg,
+                    glassIntensity = def.glassIntensity,
+                    surfaceOpacity = def.surfaceOpacity,
+                    blurIntensity = def.blurIntensity
+                )
+                "layout" -> cur.copy(
+                    navPosition = def.navPosition,
+                    navShowLabels = def.navShowLabels,
+                    navOrder = def.navOrder,
+                    headerStyle = def.headerStyle,
+                    timelineLayoutMode = def.timelineLayoutMode,
+                    timelineGridColumns = def.timelineGridColumns,
+                    timelineItemSpacingDp = def.timelineItemSpacingDp,
+                    screenPaddingDp = def.screenPaddingDp,
+                    contentDensity = def.contentDensity,
+                    backupWidgetOrder = def.backupWidgetOrder,
+                    settingsSectionOrder = def.settingsSectionOrder,
+                    hiddenWidgets = def.hiddenWidgets
+                )
+                "typography" -> cur.copy(
+                    fontFamily = def.fontFamily,
+                    fontScale = def.fontScale,
+                    fontWeightShift = def.fontWeightShift,
+                    lineHeightScale = def.lineHeightScale,
+                    letterSpacingSp = def.letterSpacingSp,
+                    headingUppercase = def.headingUppercase,
+                    buttonFontWeight = def.buttonFontWeight
+                )
+                "components" -> cur.copy(
+                    cornerRadiusDp = def.cornerRadiusDp,
+                    buttonRadiusDp = def.buttonRadiusDp,
+                    buttonHeightDp = def.buttonHeightDp,
+                    cardElevationDp = def.cardElevationDp,
+                    borderWidthDp = def.borderWidthDp,
+                    componentScale = def.componentScale,
+                    iconStyle = def.iconStyle,
+                    badgeStyle = def.badgeStyle,
+                    inputStyle = def.inputStyle,
+                    progressStyle = def.progressStyle
+                )
+                "animations" -> cur.copy(
+                    animationSpeed = def.animationSpeed,
+                    pageTransition = def.pageTransition,
+                    pressScaleEffect = def.pressScaleEffect,
+                    motionIntensity = def.motionIntensity,
+                    reducedMotion = def.reducedMotion
+                )
+                "accessibility" -> cur.copy(
+                    highContrastMode = def.highContrastMode,
+                    largeTouchTargets = def.largeTouchTargets,
+                    hapticFeedback = def.hapticFeedback,
+                    showStatusBanners = def.showStatusBanners
+                )
+                else -> def
+            }
+        }
+        _statusBanner.value = "Reset $category settings to defaults"
+    }
+
+    private fun syncProfileInBackground() {
+        viewModelScope.launch {
+            repo.syncCustomizationProfile()
+        }
+    }
+
+    fun previewThemeJson(rawJson: String) = previewCustomizationJson(rawJson)
+
+    fun saveThemeJson(rawJson: String) = saveCustomizationJson(rawJson)
 
     fun resetThemeToDefault() {
-        val saved = prefs.saveThemeConfig(VaultThemeConfig())
-        _themeConfig.value = saved
+        pushUndoSnapshot(_customization.value)
+        val saved = prefs.saveCustomizationConfig(VaultCustomizationConfig(updatedAt = System.currentTimeMillis()))
+        _customization.value = saved
+        _themeConfig.value = saved.toLegacyThemeConfig()
+        prefs.activeProfileId = "preset_obsidian_glass"
+        _activeProfileId.value = "preset_obsidian_glass"
         refreshSettingsAndStorage()
-        _statusBanner.value = "Restored default Obsidian Cyan theme"
+        syncProfileInBackground()
+        _statusBanner.value = "Restored default Obsidian Liquid Glass profile"
     }
 
     fun discardUnsavedThemePreview() {
-        _themeConfig.value = prefs.getThemeConfig()
+        val persisted = prefs.getCustomizationConfig()
+        _customization.value = persisted
+        _themeConfig.value = persisted.toLegacyThemeConfig()
     }
 
     private fun VaultRepository.updateKdfSettings(params: KdfParams) {
@@ -629,3 +920,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+@JsonClass(generateAdapter = true)
+data class StudioBootstrapPayload(
+    val activeConfig: VaultCustomizationConfig,
+    val activeProfileId: String,
+    val savedProfiles: List<SavedCustomizationProfile>,
+    val canUndo: Boolean,
+    val canRedo: Boolean
+)

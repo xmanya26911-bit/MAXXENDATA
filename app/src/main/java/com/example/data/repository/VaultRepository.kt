@@ -26,6 +26,7 @@ import com.example.data.network.PcVaultClient
 import com.example.data.network.VaultLedgerDocument
 import com.example.storage.EncryptedVaultPreferences
 import com.example.storage.StorageBreakdown
+import com.example.storage.VaultCustomizationConfig
 import com.example.storage.VaultSettingsSnapshot
 import com.example.storage.VaultStorageManager
 import kotlinx.coroutines.Dispatchers
@@ -355,6 +356,7 @@ class VaultRepository(
 
                 vaultDao.trimOldLogs()
                 val pulledCount = syncRemoteTimelineToPhoneInternal().getOrDefault(0)
+                syncCustomizationProfileInternal()
                 val summaryMsg = buildString {
                     append("PC: $pcUploaded up, $pcDedupSkipped dedup")
                     if (shouldRunHf) append(" • HF: $hfUploaded up")
@@ -795,6 +797,39 @@ class VaultRepository(
         return gitHubClient.testConnection(
             GitHubLedgerConfig(s.githubOwner, s.githubRepo, s.githubBranch, s.githubManifestPath, s.githubPat)
         )
+    }
+
+    suspend fun syncCustomizationProfile(): Result<VaultCustomizationConfig> = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching { syncCustomizationProfileInternal() ?: prefs.getCustomizationConfig() }
+        }
+    }
+
+    private suspend fun syncCustomizationProfileInternal(): VaultCustomizationConfig? {
+        val settings = prefs.snapshot()
+        if (!settings.isPcConfigured) return null
+        val local = prefs.getCustomizationConfig()
+        val remote = pcClient.fetchCustomizationProfile(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
+            ?: return local
+
+        return if (remote.bundleJson.isNotBlank() && remote.updatedAt > local.updatedAt) {
+            val parsed = prefs.parseCustomizationJson(remote.bundleJson)
+            if (parsed != null) {
+                prefs.saveCustomizationConfig(parsed.copy(updatedAt = remote.updatedAt))
+            } else {
+                local
+            }
+        } else if (local.updatedAt > remote.updatedAt) {
+            pcClient.pushCustomizationProfile(
+                baseUrl = settings.pcServerUrl,
+                authToken = settings.pcAuthToken,
+                updatedAt = local.updatedAt,
+                bundleJson = prefs.exportFullBundleJson()
+            )
+            local
+        } else {
+            local
+        }
     }
 
     fun getStorageBreakdown(): StorageBreakdown = storageManager.getStorageBreakdown()
