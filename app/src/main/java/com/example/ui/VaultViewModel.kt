@@ -14,6 +14,9 @@ import com.example.data.db.MediaItemEntity
 import com.example.data.db.SyncLogEntity
 import com.example.data.repository.ImportResult
 import com.example.data.repository.VaultRepository
+import com.example.ota.OtaCheckResult
+import com.example.ota.OtaReleaseInfo
+import com.example.ota.OtaUpdaterClient
 import com.example.storage.StorageBreakdown
 import com.example.storage.VaultSettingsSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +41,15 @@ data class FreeUpDialogState(
     val eligibleItems: List<MediaItemEntity> = emptyList(),
     val pendingMediaStoreIntent: IntentSender? = null,
     val pendingMediaStoreUuids: List<String> = emptyList()
+)
+
+data class OtaUiState(
+    val checking: Boolean = false,
+    val availableRelease: OtaReleaseInfo? = null,
+    val downloading: Boolean = false,
+    val downloadProgress: Int = 0,
+    val dismissed: Boolean = false,
+    val error: String? = null
 )
 
 class VaultViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,11 +107,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val _isUnlocking = MutableStateFlow(false)
     val isUnlocking: StateFlow<Boolean> = _isUnlocking.asStateFlow()
 
+    private val otaClient = OtaUpdaterClient()
+    private val _otaState = MutableStateFlow(OtaUiState())
+    val otaState: StateFlow<OtaUiState> = _otaState.asStateFlow()
+
     init {
         viewModelScope.launch {
             allMedia.collect {
                 refreshStorageAndFreeUp()
             }
+        }
+        if (prefs.autoCheckUpdates && prefs.otaServerUrl.isNotBlank()) {
+            checkForAppUpdate(silent = true)
         }
     }
 
@@ -369,7 +388,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         secretKey: String,
         instantCloud: Boolean
     ) {
-        prefs.hfEndpoint = endpoint.ifBlank { "https://s3.huggingface.co" }
+        prefs.hfEndpoint = endpoint.ifBlank { "https://s3.hf.co" }
         prefs.hfBucket = bucket
         prefs.hfPrefix = prefix
         prefs.hfRegion = region.ifBlank { "us-east-1" }
@@ -463,6 +482,80 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 onFailure = { "Download failed: ${it.message}" }
             )
         }
+    }
+
+    fun updateOtaConfig(url: String, accessKey: String, autoCheck: Boolean) {
+        prefs.otaServerUrl = url
+        prefs.otaAccessKey = accessKey
+        prefs.autoCheckUpdates = autoCheck
+        refreshSettingsAndStorage()
+        _statusBanner.value = "Saved Vercel OTA update configuration"
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        val url = prefs.otaServerUrl
+        if (url.isBlank()) {
+            if (!silent) _statusBanner.value = "Enter your Vercel OTA URL first"
+            return
+        }
+        viewModelScope.launch {
+            _otaState.value = _otaState.value.copy(checking = true, error = null)
+            val res = otaClient.checkForUpdate(url, prefs.otaAccessKey)
+            res.fold(
+                onSuccess = { result ->
+                    when (result) {
+                        is OtaCheckResult.UpdateAvailable -> {
+                            _otaState.value = OtaUiState(
+                                checking = false,
+                                availableRelease = result.release,
+                                dismissed = false
+                            )
+                        }
+                        is OtaCheckResult.UpToDate -> {
+                            _otaState.value = OtaUiState(checking = false)
+                            if (!silent) {
+                                _statusBanner.value = "MAXXENDATA v${result.currentVersionName} (${result.currentVersionCode}) is up to date"
+                            }
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _otaState.value = _otaState.value.copy(checking = false, error = err.message)
+                    if (!silent) {
+                        _statusBanner.value = err.message ?: "OTA check failed"
+                    }
+                }
+            )
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val release = _otaState.value.availableRelease ?: return
+        if (!otaClient.canInstallPackages(app)) {
+            _statusBanner.value = "Allow 'Install unknown apps' for MAXXENDATA, then tap Update again"
+            app.startActivity(otaClient.createUnknownSourcesPermissionIntent(app))
+            return
+        }
+        viewModelScope.launch {
+            _otaState.value = _otaState.value.copy(downloading = true, downloadProgress = 0, error = null)
+            val res = otaClient.downloadAndVerifyApk(app, release, prefs.otaAccessKey) { pct ->
+                _otaState.value = _otaState.value.copy(downloadProgress = pct)
+            }
+            res.fold(
+                onSuccess = { apkFile ->
+                    _otaState.value = _otaState.value.copy(downloading = false, downloadProgress = 100)
+                    app.startActivity(otaClient.createInstallApkIntent(app, apkFile))
+                },
+                onFailure = { err ->
+                    _otaState.value = _otaState.value.copy(downloading = false, error = err.message)
+                    _statusBanner.value = err.message ?: "APK update download failed"
+                }
+            )
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _otaState.value = _otaState.value.copy(dismissed = true)
     }
 
     private fun VaultRepository.updateKdfSettings(params: KdfParams) {

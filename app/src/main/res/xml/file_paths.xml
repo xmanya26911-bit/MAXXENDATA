@@ -6,4 +6,7 @@
     <external-files-path
         name="ext_vault_staging"
         path="storages/staging/" />
+    <cache-path
+        name="ota_apks"
+        path="ota/" />
 </paths>

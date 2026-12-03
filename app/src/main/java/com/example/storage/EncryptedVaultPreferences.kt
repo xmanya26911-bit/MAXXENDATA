@@ -31,7 +31,9 @@ data class VaultPairingPayload(
     val githubRepo: String? = null,
     val githubBranch: String? = null,
     val githubManifestPath: String? = null,
-    val githubPat: String? = null
+    val githubPat: String? = null,
+    val otaUrl: String? = null,
+    val otaAccessKey: String? = null
 )
 
 data class VaultSettingsSnapshot(
@@ -61,11 +63,15 @@ data class VaultSettingsSnapshot(
     val requireCharging: Boolean,
     val autoSyncEnabled: Boolean,
     val watchedFolderUri: String,
-    val useExternalAppStorage: Boolean
+    val useExternalAppStorage: Boolean,
+    val otaServerUrl: String,
+    val otaAccessKey: String,
+    val autoCheckUpdates: Boolean
 ) {
     val isPcConfigured: Boolean get() = pcServerUrl.isNotBlank()
     val isHfConfigured: Boolean get() = hfBucket.isNotBlank() && hfAccessKey.isNotBlank() && hfSecretKey.isNotBlank()
     val isGithubConfigured: Boolean get() = githubOwner.isNotBlank() && githubRepo.isNotBlank() && githubPat.isNotBlank()
+    val isOtaConfigured: Boolean get() = otaServerUrl.isNotBlank()
 }
 
 class EncryptedVaultPreferences(context: Context) {
@@ -177,7 +183,7 @@ class EncryptedVaultPreferences(context: Context) {
         set(value) = prefs.edit().putLong(KEY_LAST_PC_FAILED, value).apply()
 
     var hfEndpoint: String
-        get() = prefs.getString(KEY_HF_ENDPOINT, "https://s3.huggingface.co") ?: "https://s3.huggingface.co"
+        get() = prefs.getString(KEY_HF_ENDPOINT, "https://s3.hf.co") ?: "https://s3.hf.co"
         set(value) = prefs.edit().putString(KEY_HF_ENDPOINT, value.trim().trimEnd('/')).apply()
 
     var hfBucket: String
@@ -248,6 +254,18 @@ class EncryptedVaultPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_USE_EXT_STORAGE, false)
         set(value) = prefs.edit().putBoolean(KEY_USE_EXT_STORAGE, value).apply()
 
+    var otaServerUrl: String
+        get() = prefs.getString(KEY_OTA_URL, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_OTA_URL, value.trim().trimEnd('/')).apply()
+
+    var otaAccessKey: String
+        get() = prefs.getString(KEY_OTA_ACCESS_KEY, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_OTA_ACCESS_KEY, value.trim()).apply()
+
+    var autoCheckUpdates: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
+
     fun applyPairingJson(rawJson: String): Result<VaultPairingPayload> {
         return runCatching {
             val payload = pairingAdapter.fromJson(rawJson.trim())
@@ -271,6 +289,8 @@ class EncryptedVaultPreferences(context: Context) {
             payload.githubBranch?.let { if (it.isNotBlank()) githubBranch = it }
             payload.githubManifestPath?.let { if (it.isNotBlank()) githubManifestPath = it }
             payload.githubPat?.let { if (it.isNotBlank()) githubPat = it }
+            payload.otaUrl?.let { if (it.isNotBlank()) otaServerUrl = it }
+            payload.otaAccessKey?.let { if (it.isNotBlank()) otaAccessKey = it }
             payload
         }
     }
@@ -302,7 +322,10 @@ class EncryptedVaultPreferences(context: Context) {
         requireCharging = requireCharging,
         autoSyncEnabled = autoSyncEnabled,
         watchedFolderUri = watchedFolderUri,
-        useExternalAppStorage = useExternalAppStorage
+        useExternalAppStorage = useExternalAppStorage,
+        otaServerUrl = otaServerUrl,
+        otaAccessKey = otaAccessKey,
+        autoCheckUpdates = autoCheckUpdates
     )
 
     companion object {
@@ -339,5 +362,8 @@ class EncryptedVaultPreferences(context: Context) {
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WATCHED_FOLDER_URI = "watched_folder_uri"
         private const val KEY_USE_EXT_STORAGE = "use_ext_storage"
+        private const val KEY_OTA_URL = "ota_url"
+        private const val KEY_OTA_ACCESS_KEY = "ota_access_key"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
     }
 }

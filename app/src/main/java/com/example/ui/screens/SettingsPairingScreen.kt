@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.crypto.KdfAlgorithm
 import com.example.ui.VaultViewModel
 import com.example.ui.theme.AzureCloud
@@ -104,6 +106,11 @@ fun SettingsPairingScreen(
     var ghBranch by remember(settings.githubBranch) { mutableStateOf(settings.githubBranch) }
     var ghManifestPath by remember(settings.githubManifestPath) { mutableStateOf(settings.githubManifestPath) }
     var ghPat by remember(settings.githubPat) { mutableStateOf(settings.githubPat) }
+
+    var otaUrl by remember(settings.otaServerUrl) { mutableStateOf(settings.otaServerUrl) }
+    var otaKey by remember(settings.otaAccessKey) { mutableStateOf(settings.otaAccessKey) }
+    var autoCheckUpdates by remember(settings.autoCheckUpdates) { mutableStateOf(settings.autoCheckUpdates) }
+    val otaState by viewModel.otaState.collectAsStateWithLifecycle()
 
     var showPairingJsonDialog by remember { mutableStateOf(false) }
     var pairingJsonText by remember { mutableStateOf("") }
@@ -589,6 +596,69 @@ fun SettingsPairingScreen(
                         ) {
                             Text("Clear Watcher")
                         }
+                    }
+                }
+            }
+        }
+
+        // 7. Vercel OTA App Auto-Updater
+        item {
+            SectionCard(title = "App Auto-Updates (Vercel OTA)", icon = {
+                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = EmeraldShield)
+            }) {
+                Text(
+                    text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = otaUrl,
+                    onValueChange = { otaUrl = it },
+                    label = { Text("Vercel OTA Server URL") },
+                    placeholder = { Text("https://maxxendata-ota.vercel.app") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = otaKey,
+                    onValueChange = { otaKey = it },
+                    label = { Text("Optional OTA Access Key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                PolicySwitchRow(
+                    title = "Auto-Check Updates on Launch",
+                    subtitle = "Automatically notify when a new GitHub Actions APK is published",
+                    checked = autoCheckUpdates,
+                    onCheckedChange = { autoCheckUpdates = it }
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save OTA")
+                    }
+                    OutlinedButton(
+                        enabled = !otaState.checking && !otaState.downloading,
+                        onClick = {
+                            viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
+                            viewModel.checkForAppUpdate(silent = false)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text(if (otaState.checking) "Checking…" else "Check Update")
                     }
                 }
             }

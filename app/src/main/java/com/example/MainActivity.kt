@@ -22,7 +22,10 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -31,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -42,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -147,6 +152,7 @@ private fun MaxxendataRoot(
     val lockError by viewModel.lockError.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val pendingMediaStoreDelete by viewModel.pendingMediaStoreDelete.collectAsStateWithLifecycle()
+    val otaState by viewModel.otaState.collectAsStateWithLifecycle()
 
     var showPreUnlockQrScanner by remember { mutableStateOf(false) }
 
@@ -166,6 +172,47 @@ private fun MaxxendataRoot(
     LaunchedEffect(pendingMediaStoreDelete) {
         val pending = pendingMediaStoreDelete ?: return@LaunchedEffect
         mediaStoreDeleteLauncher.launch(IntentSenderRequest.Builder(pending.first).build())
+    }
+
+    val otaRelease = otaState.availableRelease
+    if (otaRelease != null && !otaState.dismissed) {
+        AlertDialog(
+            onDismissRequest = { if (!otaState.downloading) viewModel.dismissUpdateDialog() },
+            title = { Text("Update Available: v${otaRelease.versionName}") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text(
+                        "Build ${otaRelease.versionCode} is ready from your Vercel OTA feed." +
+                            if (otaRelease.releaseNotes.isNotBlank()) "\n\n${otaRelease.releaseNotes}" else ""
+                    )
+                    if (otaState.downloading) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 12.dp))
+                        LinearProgressIndicator(
+                            progress = { otaState.downloadProgress / 100f }
+                        )
+                        Text("Downloading & verifying SHA-256: ${otaState.downloadProgress}%")
+                    }
+                    otaState.error?.let { err ->
+                        Text("\nError: $err")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !otaState.downloading,
+                    onClick = { viewModel.downloadAndInstallUpdate() }
+                ) {
+                    Text(if (otaState.downloading) "Downloading…" else "Update Now")
+                }
+            },
+            dismissButton = {
+                if (!otaState.downloading) {
+                    TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                        Text("Later")
+                    }
+                }
+            }
+        )
     }
 
     if (!isUnlocked) {
