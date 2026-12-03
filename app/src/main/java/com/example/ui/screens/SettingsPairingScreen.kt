@@ -3,8 +3,10 @@ package com.example.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -50,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,6 +67,8 @@ import com.example.ui.VaultViewModel
 import com.example.ui.theme.AzureCloud
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LocalVaultGlassStyle
 import com.example.ui.theme.VioletLedger
 import kotlin.math.roundToInt
 
@@ -69,10 +77,13 @@ fun SettingsPairingScreen(
     viewModel: VaultViewModel,
     onOpenQrScanner: () -> Unit,
     onRequestBiometricEnroll: () -> Unit,
+    onOpenThemeStudio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val glass = LocalVaultGlassStyle.current
 
     // Local editable states synced when QR pairing updates settings
     var pcUrl by remember(settings.pcServerUrl) { mutableStateOf(settings.pcServerUrl) }
@@ -140,6 +151,65 @@ fun SettingsPairingScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // 0. Liquid Glass Colour Studio Card
+        item {
+            SectionCard(title = "Appearance • Liquid Glass Studio", icon = {
+                Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }) {
+                Text(
+                    text = "Customize accent colours, frosted glass translucency, blur aura, and corner roundness using the interactive HTML5 colour wheel.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(glass.primary)
+                            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(glass.secondary)
+                            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(glass.surfaceTint)
+                            .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "${themeConfig.primaryHex} • Glass ${(themeConfig.glassIntensity * 100).roundToInt()}% • ${themeConfig.cornerRadiusDp}dp",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onOpenThemeStudio,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("open_theme_studio_button")
+                ) {
+                    Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open Colour Wheel Studio")
+                }
             }
         }
 
@@ -617,23 +687,18 @@ private fun SectionCard(
     icon: @Composable () -> Unit,
     content: @Composable () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = 720.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                icon()
-                Spacer(Modifier.width(10.dp))
-                Text(text = title, style = MaterialTheme.typography.titleLarge)
-            }
-            Spacer(Modifier.height(12.dp))
-            content()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            icon()
+            Spacer(Modifier.width(10.dp))
+            Text(text = title, style = MaterialTheme.typography.titleLarge)
         }
+        Spacer(Modifier.height(12.dp))
+        content()
     }
 }
 

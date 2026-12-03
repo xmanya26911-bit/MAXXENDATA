@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MAXXENDATA Liquid Glass Studio</title>
+  <style>
+    :root {
+      --primary: #00E5C3;
+      --secondary: #38BDF8;
+      --surface-tint: #0B1117;
+      --glass-intensity: 0.78;
+      --blur-intensity: 0.85;
+      --radius: 20px;
+      --bg-base: #080E14;
+      --card-bg: rgba(18, 28, 38, 0.52);
+      --card-border: rgba(255, 255, 255, 0.18);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --blur-px: 26px;
+      --mx: 50%;
+      --my: 20%;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      overflow-x: hidden;
+    }
+
+    /* Animated VisionOS Ambient Mesh */
+    .ambient-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--primary) 18%, var(--bg-base)), var(--bg-base) 65%);
+      transition: background 0.35s ease;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(58px);
+      opacity: calc(0.28 + var(--glass-intensity) * 0.36);
+      pointer-events: none;
+      will-change: transform;
+      animation: floatOrb 14s ease-in-out infinite alternate;
+    }
+
+    .orb-1 {
+      width: 290px;
+      height: 290px;
+      top: -80px;
+      left: -60px;
+      background: radial-gradient(circle, var(--primary), transparent 72%);
+    }
+
+    .orb-2 {
+      width: 270px;
+      height: 270px;
+      top: 32%;
+      right: -85px;
+      background: radial-gradient(circle, var(--secondary), transparent 72%);
+      animation-delay: -5s;
+    }
+
+    .orb-3 {
+      width: 240px;
+      height: 240px;
+      bottom: -60px;
+      left: 15%;
+      background: radial-gradient(circle, color-mix(in srgb, var(--primary) 55%, var(--secondary)), transparent 72%);
+      animation-delay: -9s;
+    }
+
+    @keyframes floatOrb {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(18px, 24px, 0) scale(1.09); }
+    }
+
+    .studio-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 14px 16px 112px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Apple Liquid Glass Card */
+    .glass-card {
+      position: relative;
+      background: var(--card-bg);
+      backdrop-filter: blur(var(--blur-px)) saturate(185%);
+      -webkit-backdrop-filter: blur(var(--blur-px)) saturate(185%);
+      border-radius: var(--radius);
+      border: 1px solid var(--card-border);
+      box-shadow:
+        0 18px 40px -16px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+      padding: 16px;
+      transition: border-radius 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
+      overflow: hidden;
+    }
+
+    .glass-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        340px circle at var(--mx) var(--my),
+        rgba(255, 255, 255, 0.14),
+        transparent 60%
+      );
+      opacity: calc(0.45 + var(--glass-intensity) * 0.45);
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Live Mini App Glass Preview */
+    .preview-card {
+      padding: 16px;
+      transform-style: preserve-3d;
+      transition: transform 0.18s ease-out, border-radius 0.2s ease;
+    }
+
+    .preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .preview-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .preview-orb-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 42%, transparent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: #071018;
+    }
+
+    .preview-tiles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .preview-tile {
+      height: 54px;
+      border-radius: calc(var(--radius) * 0.62);
+      background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 24%, rgba(255,255,255,0.06)), color-mix(in srgb, var(--secondary) 16%, rgba(255,255,255,0.02)));
+      border: 1px solid rgba(255,255,255,0.16);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 7px 8px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .shield-dots {
+      display: flex;
+      gap: 4px;
+      align-self: flex-end;
+    }
+
+    .shield-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 8px var(--primary);
+    }
+
+    .shield-dot.sec {
+      background: var(--secondary);
+      box-shadow: 0 0 8px var(--secondary);
+    }
+
+    .preview-dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .preview-pill-btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      color: #06121A;
+      border: none;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 40%, transparent);
+    }
+
+    /* Segmented Liquid Tabs */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 5px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      margin-bottom: 14px;
+    }
+
+    .seg-btn {
+      border: none;
+      border-radius: 12px;
+      padding: 9px 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .seg-btn.active {
+      background: rgba(255, 255, 255, 0.16);
+      color: var(--text-primary);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 4px 12px rgba(0,0,0,0.25);
+    }
+
+    .swatch-mini {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.6);
+      flex-shrink: 0;
+    }
+
+    /* Interactive HTML5 Color Wheel */
+    .wheel-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 0 8px;
+    }
+
+    .wheel-wrap {
+      position: relative;
+      width: 248px;
+      height: 248px;
+      touch-action: none;
+      border-radius: 50%;
+      padding: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow:
+        0 18px 36px rgba(0, 0, 0, 0.45),
+        inset 0 2px 6px rgba(255, 255, 255, 0.22);
+    }
+
+    #colorWheel {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .wheel-cursor {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45), 0 6px 16px rgba(0, 0, 0, 0.55);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: transform 0.06s linear;
+    }
+
+    .wheel-loupe {
+      position: absolute;
+      top: -42px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 34, 0.86);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      opacity: 0;
+      transform: translateY(6px) scale(0.95);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      pointer-events: none;
+    }
+
+    .wheel-loupe.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .hex-bar {
+      width: 100%;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hex-input-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .hex-preview-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      flex-shrink: 0;
+    }
+
+    .hex-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      font-weight: 700;
+      width: 100%;
+      user-select: text;
+    }
+
+    .chip-toggle {
+      padding: 9px 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip-toggle.on {
+      background: color-mix(in srgb, var(--primary) 26%, rgba(255,255,255,0.1));
+      border-color: color-mix(in srgb, var(--primary) 65%, white);
+    }
+
+    /* Tactile Glass Sliders */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .slider-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--primary);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--primary);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+
+    /* Mode & Presets */
+    .mode-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .mode-pill {
+      padding: 9px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-pill.active {
+      background: rgba(255, 255, 255, 0.18);
+      color: var(--text-primary);
+      border-color: var(--primary);
+    }
+
+    .presets-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .preset-card {
+      padding: 10px 8px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--text-primary);
+      font-size: 11px;
+      font-weight: 600;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+
+    .preset-card:active {
+      transform: scale(0.95);
+    }
+
+    .preset-dual-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.55);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    }
+
+    /* Bottom Floating Liquid Action Dock */
+    .bottom-dock {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      max-width: 532px;
+      margin: 0 auto;
+      z-index: 20;
+      display: flex;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 24px;
+      background: rgba(12, 19, 28, 0.72);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+
+    .btn-glass-secondary {
+      padding: 13px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-glass-primary {
+      flex: 1;
+      padding: 13px 18px;
+      border-radius: 16px;
+      border: none;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      color: #06121A;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 42%, transparent);
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .btn-glass-primary:active, .btn-glass-secondary:active {
+      transform: scale(0.97);
+    }
+
+    body.light-mode {
+      --bg-base: #EAF1F8;
+      --card-bg: rgba(255, 255, 255, 0.62);
+      --card-border: rgba(255, 255, 255, 0.85);
+      --text-primary: #0B1522;
+      --text-secondary: #475569;
+    }
+
+    body.light-mode .bottom-dock {
+      background: rgba(245, 249, 255, 0.82);
+      border-color: rgba(255, 255, 255, 0.9);
+    }
+
+    body.light-mode .segmented,
+    body.light-mode .hex-input-wrap {
+      background: rgba(15, 23, 42, 0.08);
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-canvas">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <main class="studio-shell">
+    <!-- Live Interactive Liquid Glass Preview -->
+    <section class="glass-card preview-card" id="previewCard">
+      <div class="section-title">
+        <span>Apple Liquid Glass Preview</span>
+        <span id="liveModeBadge">DARK GLASS</span>
+      </div>
+      <div class="preview-header">
+        <div class="preview-brand">
+          <div class="preview-orb-badge">M</div>
+          <div>
+            <div style="font-weight: 700; font-size: 15px;">MAXXENDATA Vault</div>
+            <div style="font-size: 11px; color: var(--text-secondary);">3-Shield AES-256-GCM • Live Theme</div>
+          </div>
+        </div>
+        <span class="chip-toggle on" style="padding: 5px 10px; font-size: 11px;" id="previewBadgeHex">#00E5C3</span>
+      </div>
+      <div class="preview-tiles">
+        <div class="preview-tile">
+          <span>IMG_4092</span>
+          <div class="shield-dots"><span class="shield-dot"></span><span class="shield-dot sec"></span></div>
+        </div>
+        <div class="preview-tile">
+          <span>VID_0814</span>
+          <div class="shield-dots"><span class="shield-dot"></span><span class="shield-dot sec"></span></div>
+        </div>
+        <div class="preview-tile">
+          <span>RAW_2109</span>
+          <div class="shield-dots"><span class="shield-dot"></span><span class="shield-dot sec"></span></div>
+        </div>
+      </div>
+      <div class="preview-dock">
+        <span style="font-size: 11px; color: var(--text-secondary);" id="previewGlassReadout">Glass 78% • Blur 85% • 20dp</span>
+        <button class="preview-pill-btn" type="button" onclick="randomizeHarmony()">Sparkle</button>
+      </div>
+    </section>
+
+    <!-- Interactive HTML5 Colour Wheel Card -->
+    <section class="glass-card">
+      <div class="section-title">
+        <span>Interactive Colour Wheel</span>
+        <span id="activeTargetLabel">Editing Primary</span>
+      </div>
+
+      <div class="segmented">
+        <button class="seg-btn active" data-target="primary" onclick="selectTarget('primary')">
+          <span class="swatch-mini" id="dotPrimary"></span> Primary
+        </button>
+        <button class="seg-btn" data-target="secondary" onclick="selectTarget('secondary')">
+          <span class="swatch-mini" id="dotSecondary"></span> Secondary
+        </button>
+        <button class="seg-btn" data-target="surfaceTint" onclick="selectTarget('surfaceTint')">
+          <span class="swatch-mini" id="dotSurface"></span> Glass Tint
+        </button>
+      </div>
+
+      <div class="wheel-stage">
+        <div class="wheel-loupe" id="wheelLoupe">#00E5C3</div>
+        <div class="wheel-wrap" id="wheelWrap">
+          <canvas id="colorWheel"></canvas>
+          <div class="wheel-cursor" id="wheelCursor"></div>
+        </div>
+
+        <div class="hex-bar">
+          <div class="hex-input-wrap">
+            <span class="hex-preview-dot" id="hexDot"></span>
+            <input class="hex-input" id="hexInput" maxlength="7" value="#00E5C3" aria-label="Hex Color Code" />
+          </div>
+          <button class="chip-toggle on" id="harmonyBtn" type="button" onclick="toggleHarmony()">Auto Harmony</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Frosted Glass Sliders & Appearance Mode -->
+    <section class="glass-card">
+      <div class="section-title">
+        <span>Liquid Glass Physics</span>
+        <span>Customize Anything</span>
+      </div>
+
+      <div class="mode-pills">
+        <button class="mode-pill active" id="modeDark" onclick="setDarkMode('dark')">Dark Glass</button>
+        <button class="mode-pill" id="modeLight" onclick="setDarkMode('light')">Glacier Light</button>
+        <button class="mode-pill" id="modeSystem" onclick="setDarkMode('system')">System Auto</button>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Wheel Brightness / Luminance</span>
+            <span class="slider-val" id="valBrightness">90%</span>
+          </div>
+          <input type="range" id="brightnessSlider" min="10" max="100" value="90" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Frosted Glass Translucency</span>
+            <span class="slider-val" id="valGlass">78%</span>
+          </div>
+          <input type="range" id="glassSlider" min="0" max="100" value="78" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Aura Diffusion & Blur</span>
+            <span class="slider-val" id="valBlur">85%</span>
+          </div>
+          <input type="range" id="blurSlider" min="0" max="100" value="85" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Corner Squircle Radius</span>
+            <span class="slider-val" id="valRadius">20dp</span>
+          </div>
+          <input type="range" id="radiusSlider" min="10" max="28" value="20" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Curated Apple Glass Presets -->
+    <section class="glass-card">
+      <div class="section-title">
+        <span>Curated Presets</span>
+        <span>1-Tap Moods</span>
+      </div>
+      <div class="presets-grid" id="presetsGrid"></div>
+    </section>
+  </main>
+
+  <div class="bottom-dock">
+    <button class="btn-glass-secondary" type="button" onclick="resetDefaults()">Reset</button>
+    <button class="btn-glass-primary" type="button" onclick="saveAndApply()" id="applyBtn">Apply Glass Theme</button>
+  </div>
+
+  <script>
+    const state = {
+      primaryHex: '#00E5C3',
+      secondaryHex: '#38BDF8',
+      surfaceTintHex: '#0B1117',
+      glassIntensity: 0.78,
+      cornerRadiusDp: 20,
+      blurIntensity: 0.85,
+      darkMode: 'dark'
+    };
+
+    let activeTarget = 'primary'; // 'primary' | 'secondary' | 'surfaceTint'
+    let autoHarmony = true;
+    let currentHsv = { h: 171, s: 1, v: 0.90 };
+    let previewTimer = null;
+
+    const PRESETS = [
+      { name: 'Obsidian Cyan', primary: '#00E5C3', secondary: '#38BDF8', tint: '#0B1117', glass: 0.78, blur: 0.85, radius: 20, mode: 'dark' },
+      { name: 'Vision Nebula', primary: '#A855F7', secondary: '#F472B6', tint: '#120A21', glass: 0.86, blur: 0.92, radius: 24, mode: 'dark' },
+      { name: 'Midnight Blue', primary: '#3B82F6', secondary: '#22D3EE', tint: '#081224', glass: 0.80, blur: 0.88, radius: 22, mode: 'dark' },
+      { name: 'Titanium Amber', primary: '#F59E0B', secondary: '#FB7185', tint: '#171109', glass: 0.74, blur: 0.80, radius: 18, mode: 'dark' },
+      { name: 'Emerald Frost', primary: '#10B981', secondary: '#34D399', tint: '#071711', glass: 0.82, blur: 0.86, radius: 20, mode: 'dark' },
+      { name: 'Glacier Ice', primary: '#0284C7', secondary: '#38BDF8', tint: '#DCE9F7', glass: 0.72, blur: 0.90, radius: 24, mode: 'light' }
+    ];
+
+    const wheelCanvas = document.getElementById('colorWheel');
+    const ctx = wheelCanvas.getContext('2d', { willReadFrequently: true });
+    const wheelWrap = document.getElementById('wheelWrap');
+    const wheelCursor = document.getElementById('wheelCursor');
+    const wheelLoupe = document.getElementById('wheelLoupe');
+    const hexInput = document.getElementById('hexInput');
+    const brightnessSlider = document.getElementById('brightnessSlider');
+    const glassSlider = document.getElementById('glassSlider');
+    const blurSlider = document.getElementById('blurSlider');
+    const radiusSlider = document.getElementById('radiusSlider');
+
+    function hsvToRgb(h, s, v) {
+      const c = v * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = v - c;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) [r, g, b] = [c, x, 0];
+      else if (h < 120) [r, g, b] = [x, c, 0];
+      else if (h < 180) [r, g, b] = [0, c, x];
+      else if (h < 240) [r, g, b] = [0, x, c];
+      else if (h < 300) [r, g, b] = [x, 0, c];
+      else [r, g, b] = [c, 0, x];
+      return {
+        r: Math.round((r + m) * 255),
+        g: Math.round((g + m) * 255),
+        b: Math.round((b + m) * 255)
+      };
+    }
+
+    function rgbToHex(r, g, b) {
+      return '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+
+    function hexToHsv(hex) {
+      const clean = hex.replace('#', '');
+      if (clean.length !== 6) return { h: 171, s: 1, v: 0.9 };
+      const r = parseInt(clean.slice(0, 2), 16) / 255;
+      const g = parseInt(clean.slice(2, 4), 16) / 255;
+      const b = parseInt(clean.slice(4, 6), 16) / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const d = max - min;
+      let h = 0;
+      if (d !== 0) {
+        if (max === r) h = 60 * (((g - b) / d) % 6);
+        else if (max === g) h = 60 * ((b - r) / d + 2);
+        else h = 60 * ((r - g) / d + 4);
+      }
+      if (h < 0) h += 360;
+      const s = max === 0 ? 0 : d / max;
+      return { h, s, v: max };
+    }
+
+    function drawColorWheel() {
+      const rect = wheelWrap.getBoundingClientRect();
+      const size = Math.max(200, Math.round(rect.width - 12));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      wheelCanvas.width = size * dpr;
+      wheelCanvas.height = size * dpr;
+
+      const w = wheelCanvas.width;
+      const h = wheelCanvas.height;
+      const img = ctx.createImageData(w, h);
+      const data = img.data;
+      const cx = w / 2;
+      const cy = h / 2;
+      const radius = w / 2;
+      const val = currentHsv.v;
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const idx = (y * w + x) * 4;
+          if (dist <= radius) {
+            let angle = Math.atan2(dy, dx) * (180 / Math.PI);
+            if (angle < 0) angle += 360;
+            const sat = Math.min(1, dist / radius);
+            const rgb = hsvToRgb(angle, sat, val);
+            data[idx] = rgb.r;
+            data[idx + 1] = rgb.g;
+            data[idx + 2] = rgb.b;
+            data[idx + 3] = dist > radius - 1.5 ? Math.max(0, (radius - dist) * 170) : 255;
+          } else {
+            data[idx + 3] = 0;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      positionCursorFromHsv();
+    }
+
+    function positionCursorFromHsv() {
+      const w = wheelCanvas.clientWidth || 236;
+      const cx = w / 2;
+      const rad = (currentHsv.h * Math.PI) / 180;
+      const r = currentHsv.s * (w / 2);
+      const x = 6 + cx + Math.cos(rad) * r;
+      const y = 6 + cx + Math.sin(rad) * r;
+      wheelCursor.style.left = `${x}px`;
+      wheelCursor.style.top = `${y}px`;
+      const rgb = hsvToRgb(currentHsv.h, currentHsv.s, currentHsv.v);
+      const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+      wheelCursor.style.background = hex;
+      wheelLoupe.textContent = hex;
+    }
+
+    function activeHex() {
+      if (activeTarget === 'primary') return state.primaryHex;
+      if (activeTarget === 'secondary') return state.secondaryHex;
+      return state.surfaceTintHex;
+    }
+
+    function setActiveHex(hex, fromWheel = true) {
+      if (activeTarget === 'primary') {
+        state.primaryHex = hex;
+        if (autoHarmony) {
+          const hsv = hexToHsv(hex);
+          const secH = (hsv.h + 42) % 360;
+          const secRgb = hsvToRgb(secH, Math.max(0.65, hsv.s), Math.min(1, Math.max(0.75, hsv.v)));
+          state.secondaryHex = rgbToHex(secRgb.r, secRgb.g, secRgb.b);
+        }
+      } else if (activeTarget === 'secondary') {
+        state.secondaryHex = hex;
+      } else {
+        state.surfaceTintHex = hex;
+      }
+      if (!fromWheel) {
+        currentHsv = hexToHsv(hex);
+        brightnessSlider.value = Math.round(currentHsv.v * 100);
+        drawColorWheel();
+      }
+      syncUi();
+      scheduleNativePreview();
+    }
+
+    function syncUi() {
+      const root = document.documentElement;
+      root.style.setProperty('--primary', state.primaryHex);
+      root.style.setProperty('--secondary', state.secondaryHex);
+      root.style.setProperty('--surface-tint', state.surfaceTintHex);
+      root.style.setProperty('--glass-intensity', state.glassIntensity);
+      root.style.setProperty('--blur-intensity', state.blurIntensity);
+      root.style.setProperty('--radius', `${state.cornerRadiusDp}px`);
+      root.style.setProperty('--blur-px', `${Math.round(10 + state.blurIntensity * 28)}px`);
+
+      const isLight = state.darkMode === 'light' ||
+        (state.darkMode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+      document.body.classList.toggle('light-mode', isLight);
+
+      if (isLight) {
+        root.style.setProperty('--bg-base', `color-mix(in srgb, ${state.surfaceTintHex} 18%, #ECF2F9)`);
+        root.style.setProperty('--card-bg', `rgba(255, 255, 255, ${(0.88 - state.glassIntensity * 0.34).toFixed(2)})`);
+      } else {
+        root.style.setProperty('--bg-base', `color-mix(in srgb, ${state.surfaceTintHex} 75%, #070C12)`);
+        root.style.setProperty('--card-bg', `rgba(17, 26, 36, ${(0.88 - state.glassIntensity * 0.44).toFixed(2)})`);
+      }
+
+      document.getElementById('dotPrimary').style.background = state.primaryHex;
+      document.getElementById('dotSecondary').style.background = state.secondaryHex;
+      document.getElementById('dotSurface').style.background = state.surfaceTintHex;
+
+      const cur = activeHex();
+      document.getElementById('hexDot').style.background = cur;
+      if (document.activeElement !== hexInput) hexInput.value = cur;
+      document.getElementById('previewBadgeHex').textContent = state.primaryHex;
+      document.getElementById('liveModeBadge').textContent =
+        state.darkMode === 'light' ? 'GLACIER LIGHT' : state.darkMode === 'system' ? 'SYSTEM GLASS' : 'DARK GLASS';
+
+      document.getElementById('valBrightness').textContent = `${Math.round(currentHsv.v * 100)}%`;
+      document.getElementById('valGlass').textContent = `${Math.round(state.glassIntensity * 100)}%`;
+      document.getElementById('valBlur').textContent = `${Math.round(state.blurIntensity * 100)}%`;
+      document.getElementById('valRadius').textContent = `${state.cornerRadiusDp}dp`;
+      document.getElementById('previewGlassReadout').textContent =
+        `Glass ${Math.round(state.glassIntensity * 100)}% • Blur ${Math.round(state.blurIntensity * 100)}% • ${state.cornerRadiusDp}dp`;
+
+      glassSlider.value = Math.round(state.glassIntensity * 100);
+      blurSlider.value = Math.round(state.blurIntensity * 100);
+      radiusSlider.value = state.cornerRadiusDp;
+
+      document.getElementById('modeDark').classList.toggle('active', state.darkMode === 'dark');
+      document.getElementById('modeLight').classList.toggle('active', state.darkMode === 'light');
+      document.getElementById('modeSystem').classList.toggle('active', state.darkMode === 'system');
+    }
+
+    function pickWheelPoint(clientX, clientY) {
+      const rect = wheelCanvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const radius = rect.width / 2;
+      const dist = Math.min(radius, Math.sqrt(dx * dx + dy * dy));
+      let angle = Math.atan2(dy, dx) * (180 / Math.PI);
+      if (angle < 0) angle += 360;
+      currentHsv.h = angle;
+      currentHsv.s = dist / radius;
+      const rgb = hsvToRgb(currentHsv.h, currentHsv.s, currentHsv.v);
+      const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+      positionCursorFromHsv();
+      setActiveHex(hex, true);
+    }
+
+    let draggingWheel = false;
+    wheelCanvas.addEventListener('pointerdown', (e) => {
+      draggingWheel = true;
+      wheelCanvas.setPointerCapture(e.pointerId);
+      wheelLoupe.classList.add('visible');
+      pickWheelPoint(e.clientX, e.clientY);
+    });
+    wheelCanvas.addEventListener('pointermove', (e) => {
+      if (!draggingWheel) return;
+      pickWheelPoint(e.clientX, e.clientY);
+    });
+    const endWheel = () => {
+      draggingWheel = false;
+      wheelLoupe.classList.remove('visible');
+    };
+    wheelCanvas.addEventListener('pointerup', endWheel);
+    wheelCanvas.addEventListener('pointercancel', endWheel);
+
+    // Interactive specular mouse/touch glare on cards
+    document.addEventListener('pointermove', (e) => {
+      const root = document.documentElement;
+      root.style.setProperty('--mx', `${e.clientX}px`);
+      root.style.setProperty('--my', `${e.clientY}px`);
+    });
+
+    brightnessSlider.addEventListener('input', (e) => {
+      currentHsv.v = Math.max(0.1, Number(e.target.value) / 100);
+      drawColorWheel();
+      const rgb = hsvToRgb(currentHsv.h, currentHsv.s, currentHsv.v);
+      setActiveHex(rgbToHex(rgb.r, rgb.g, rgb.b), true);
+    });
+
+    glassSlider.addEventListener('input', (e) => {
+      state.glassIntensity = Number(e.target.value) / 100;
+      syncUi();
+      scheduleNativePreview();
+    });
+
+    blurSlider.addEventListener('input', (e) => {
+      state.blurIntensity = Number(e.target.value) / 100;
+      syncUi();
+      scheduleNativePreview();
+    });
+
+    radiusSlider.addEventListener('input', (e) => {
+      state.cornerRadiusDp = Number(e.target.value);
+      syncUi();
+      scheduleNativePreview();
+    });
+
+    hexInput.addEventListener('input', (e) => {
+      const v = e.target.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+        setActiveHex(v.toUpperCase(), false);
+      }
+    });
+
+    function selectTarget(target) {
+      activeTarget = target;
+      document.querySelectorAll('.seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.target === target);
+      });
+      const labelMap = { primary: 'Editing Primary', secondary: 'Editing Secondary', surfaceTint: 'Editing Glass Tint' };
+      document.getElementById('activeTargetLabel').textContent = labelMap[target];
+      currentHsv = hexToHsv(activeHex());
+      brightnessSlider.value = Math.round(currentHsv.v * 100);
+      drawColorWheel();
+      syncUi();
+    }
+
+    function toggleHarmony() {
+      autoHarmony = !autoHarmony;
+      document.getElementById('harmonyBtn').classList.toggle('on', autoHarmony);
+    }
+
+    function setDarkMode(mode) {
+      state.darkMode = mode;
+      syncUi();
+      scheduleNativePreview();
+    }
+
+    function randomizeHarmony() {
+      const h = Math.floor(Math.random() * 360);
+      const rgb1 = hsvToRgb(h, 0.88, 0.94);
+      const rgb2 = hsvToRgb((h + 44) % 360, 0.85, 0.96);
+      state.primaryHex = rgbToHex(rgb1.r, rgb1.g, rgb1.b);
+      state.secondaryHex = rgbToHex(rgb2.r, rgb2.g, rgb2.b);
+      currentHsv = hexToHsv(activeHex());
+      brightnessSlider.value = Math.round(currentHsv.v * 100);
+      drawColorWheel();
+      syncUi();
+      scheduleNativePreview();
+    }
+
+    function applyPreset(p) {
+      state.primaryHex = p.primary;
+      state.secondaryHex = p.secondary;
+      state.surfaceTintHex = p.tint;
+      state.glassIntensity = p.glass;
+      state.blurIntensity = p.blur;
+      state.cornerRadiusDp = p.radius;
+      state.darkMode = p.mode;
+      currentHsv = hexToHsv(activeHex());
+      brightnessSlider.value = Math.round(currentHsv.v * 100);
+      drawColorWheel();
+      syncUi();
+      scheduleNativePreview();
+    }
+
+    function renderPresets() {
+      const grid = document.getElementById('presetsGrid');
+      grid.innerHTML = '';
+      PRESETS.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.className = 'preset-card';
+        btn.type = 'button';
+        btn.innerHTML = `
+          <span class="preset-dual-dot" style="background: linear-gradient(135deg, ${p.primary}, ${p.secondary});"></span>
+          <span>${p.name}</span>
+        `;
+        btn.onclick = () => applyPreset(p);
+        grid.appendChild(btn);
+      });
+    }
+
+    function scheduleNativePreview() {
+      if (previewTimer) clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        if (window.MaxxendataThemeBridge && window.MaxxendataThemeBridge.onThemePreview) {
+          window.MaxxendataThemeBridge.onThemePreview(JSON.stringify(state));
+        }
+      }, 45);
+    }
+
+    function saveAndApply() {
+      const btn = document.getElementById('applyBtn');
+      btn.textContent = 'Applied ✓';
+      setTimeout(() => { btn.textContent = 'Apply Glass Theme'; }, 1400);
+      if (window.MaxxendataThemeBridge && window.MaxxendataThemeBridge.onThemeSave) {
+        window.MaxxendataThemeBridge.onThemeSave(JSON.stringify(state));
+      }
+    }
+
+    function resetDefaults() {
+      applyPreset(PRESETS[0]);
+      if (window.MaxxendataThemeBridge && window.MaxxendataThemeBridge.onThemeReset) {
+        window.MaxxendataThemeBridge.onThemeReset();
+      }
+    }
+
+    window.initThemeStudio = function(initial) {
+      try {
+        const cfg = typeof initial === 'string' ? JSON.parse(initial) : initial;
+        if (cfg.primaryHex) state.primaryHex = cfg.primaryHex;
+        if (cfg.secondaryHex) state.secondaryHex = cfg.secondaryHex;
+        if (cfg.surfaceTintHex) state.surfaceTintHex = cfg.surfaceTintHex;
+        if (typeof cfg.glassIntensity === 'number') state.glassIntensity = cfg.glassIntensity;
+        if (typeof cfg.blurIntensity === 'number') state.blurIntensity = cfg.blurIntensity;
+        if (typeof cfg.cornerRadiusDp === 'number') state.cornerRadiusDp = cfg.cornerRadiusDp;
+        if (cfg.darkMode) state.darkMode = cfg.darkMode;
+      } catch (_) {}
+      currentHsv = hexToHsv(activeHex());
+      brightnessSlider.value = Math.round(currentHsv.v * 100);
+      drawColorWheel();
+      syncUi();
+    };
+
+    renderPresets();
+    drawColorWheel();
+    syncUi();
+    window.addEventListener('resize', drawColorWheel);
+  </script>
+</body>
+</html>

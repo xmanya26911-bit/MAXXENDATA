@@ -36,6 +36,45 @@ data class VaultPairingPayload(
     val otaAccessKey: String? = null
 )
 
+@JsonClass(generateAdapter = true)
+data class VaultThemeConfig(
+    val primaryHex: String = DEFAULT_PRIMARY_HEX,
+    val secondaryHex: String = DEFAULT_SECONDARY_HEX,
+    val surfaceTintHex: String = DEFAULT_SURFACE_TINT_HEX,
+    val glassIntensity: Float = 0.78f,
+    val cornerRadiusDp: Int = 20,
+    val blurIntensity: Float = 0.85f,
+    val darkMode: String = "dark"
+) {
+    fun normalized(): VaultThemeConfig = copy(
+        primaryHex = normalizeHex(primaryHex, DEFAULT_PRIMARY_HEX),
+        secondaryHex = normalizeHex(secondaryHex, DEFAULT_SECONDARY_HEX),
+        surfaceTintHex = normalizeHex(surfaceTintHex, DEFAULT_SURFACE_TINT_HEX),
+        glassIntensity = glassIntensity.coerceIn(0f, 1f),
+        cornerRadiusDp = cornerRadiusDp.coerceIn(10, 28),
+        blurIntensity = blurIntensity.coerceIn(0f, 1f),
+        darkMode = when (darkMode.lowercase()) {
+            "light", "system", "dark" -> darkMode.lowercase()
+            else -> "dark"
+        }
+    )
+
+    companion object {
+        const val DEFAULT_PRIMARY_HEX = "#00E5C3"
+        const val DEFAULT_SECONDARY_HEX = "#38BDF8"
+        const val DEFAULT_SURFACE_TINT_HEX = "#0B1117"
+
+        fun normalizeHex(raw: String?, fallback: String): String {
+            val cleaned = raw?.trim()?.removePrefix("#")?.uppercase().orEmpty()
+            return if (cleaned.length == 6 && cleaned.all { it in '0'..'9' || it in 'A'..'F' }) {
+                "#$cleaned"
+            } else {
+                fallback
+            }
+        }
+    }
+}
+
 data class VaultSettingsSnapshot(
     val kdfParams: KdfParams,
     val isVaultInitialized: Boolean,
@@ -66,7 +105,8 @@ data class VaultSettingsSnapshot(
     val useExternalAppStorage: Boolean,
     val otaServerUrl: String,
     val otaAccessKey: String,
-    val autoCheckUpdates: Boolean
+    val autoCheckUpdates: Boolean,
+    val themeConfig: VaultThemeConfig = VaultThemeConfig()
 ) {
     val isPcConfigured: Boolean get() = pcServerUrl.isNotBlank()
     val isHfConfigured: Boolean get() = hfBucket.isNotBlank() && hfAccessKey.isNotBlank() && hfSecretKey.isNotBlank()
@@ -79,6 +119,7 @@ class EncryptedVaultPreferences(context: Context) {
     private val prefs: SharedPreferences = createEncryptedPrefs(context)
     private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val pairingAdapter = moshi.adapter(VaultPairingPayload::class.java)
+    private val themeAdapter = moshi.adapter(VaultThemeConfig::class.java)
 
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         return try {
@@ -266,6 +307,28 @@ class EncryptedVaultPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
 
+    fun getThemeConfig(): VaultThemeConfig {
+        val raw = prefs.getString(KEY_THEME_JSON, null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { themeAdapter.fromJson(raw)?.normalized() }
+                .getOrNull()
+                ?.let { return it }
+        }
+        return VaultThemeConfig()
+    }
+
+    fun saveThemeConfig(config: VaultThemeConfig): VaultThemeConfig {
+        val clean = config.normalized()
+        prefs.edit().putString(KEY_THEME_JSON, themeAdapter.toJson(clean)).apply()
+        return clean
+    }
+
+    fun parseThemeJson(rawJson: String): VaultThemeConfig? =
+        runCatching { themeAdapter.fromJson(rawJson)?.normalized() }.getOrNull()
+
+    fun serializeThemeJson(config: VaultThemeConfig): String =
+        themeAdapter.toJson(config.normalized())
+
     fun applyPairingJson(rawJson: String): Result<VaultPairingPayload> {
         return runCatching {
             val payload = pairingAdapter.fromJson(rawJson.trim())
@@ -325,7 +388,8 @@ class EncryptedVaultPreferences(context: Context) {
         useExternalAppStorage = useExternalAppStorage,
         otaServerUrl = otaServerUrl,
         otaAccessKey = otaAccessKey,
-        autoCheckUpdates = autoCheckUpdates
+        autoCheckUpdates = autoCheckUpdates,
+        themeConfig = getThemeConfig()
     )
 
     companion object {
@@ -366,5 +430,6 @@ class EncryptedVaultPreferences(context: Context) {
         private const val DEFAULT_OTA_URL = "https://maxxendata-ota.vercel.app"
         private const val KEY_OTA_ACCESS_KEY = "ota_access_key"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_THEME_JSON = "vault_theme_glass_v1"
     }
 }

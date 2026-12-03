@@ -52,7 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -88,15 +88,7 @@ fun VaultLockScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        ObsidianBg,
-                        MaterialTheme.colorScheme.surface,
-                        ObsidianBg
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(
@@ -115,7 +107,7 @@ fun VaultLockScreen(
                     modifier = Modifier
                         .size(124.dp)
                         .clip(CircleShape)
-                        .border(2.dp, ElectricCyan.copy(alpha = 0.45f), CircleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_vault_emblem_1796274068321),

@@ -19,6 +19,7 @@ import com.example.ota.OtaReleaseInfo
 import com.example.ota.OtaUpdaterClient
 import com.example.storage.StorageBreakdown
 import com.example.storage.VaultSettingsSnapshot
+import com.example.storage.VaultThemeConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +111,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val otaClient = OtaUpdaterClient()
     private val _otaState = MutableStateFlow(OtaUiState())
     val otaState: StateFlow<OtaUiState> = _otaState.asStateFlow()
+
+    private val _themeConfig = MutableStateFlow(prefs.getThemeConfig())
+    val themeConfig: StateFlow<VaultThemeConfig> = _themeConfig.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -586,6 +590,32 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissUpdateDialog() {
         _otaState.value = _otaState.value.copy(dismissed = true)
+    }
+
+    fun getCurrentThemeJson(): String = prefs.serializeThemeJson(_themeConfig.value)
+
+    fun previewThemeJson(rawJson: String) {
+        val parsed = prefs.parseThemeJson(rawJson) ?: return
+        _themeConfig.value = parsed
+    }
+
+    fun saveThemeJson(rawJson: String) {
+        val parsed = prefs.parseThemeJson(rawJson) ?: return
+        val saved = prefs.saveThemeConfig(parsed)
+        _themeConfig.value = saved
+        refreshSettingsAndStorage()
+        _statusBanner.value = "Applied Liquid Glass theme (${saved.primaryHex})"
+    }
+
+    fun resetThemeToDefault() {
+        val saved = prefs.saveThemeConfig(VaultThemeConfig())
+        _themeConfig.value = saved
+        refreshSettingsAndStorage()
+        _statusBanner.value = "Restored default Obsidian Cyan theme"
+    }
+
+    fun discardUnsavedThemePreview() {
+        _themeConfig.value = prefs.getThemeConfig()
     }
 
     private fun VaultRepository.updateKdfSettings(params: KdfParams) {

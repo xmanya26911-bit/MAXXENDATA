@@ -9,12 +9,15 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -45,6 +48,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -62,8 +69,11 @@ import com.example.ui.screens.BackupStatusScreen
 import com.example.ui.screens.MediaViewerScreen
 import com.example.ui.screens.QrScannerScreen
 import com.example.ui.screens.SettingsPairingScreen
+import com.example.ui.screens.ThemeStudioScreen
 import com.example.ui.screens.TimelineScreen
 import com.example.ui.screens.VaultLockScreen
+import com.example.ui.theme.LiquidGlassBackdrop
+import com.example.ui.theme.LocalVaultGlassStyle
 import com.example.ui.theme.MaxxendataTheme
 import javax.crypto.Cipher
 
@@ -87,13 +97,16 @@ class MainActivity : FragmentActivity() {
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
             val useNavRail = widthSizeClass != WindowWidthSizeClass.Compact
             val vm: VaultViewModel = viewModel(factory = VaultViewModel.Factory(application))
+            val themeConfig by vm.themeConfig.collectAsStateWithLifecycle()
 
-            MaxxendataTheme {
-                MaxxendataRoot(
-                    activity = this,
-                    viewModel = vm,
-                    useNavRail = useNavRail
-                )
+            MaxxendataTheme(themeConfig = themeConfig) {
+                LiquidGlassBackdrop {
+                    MaxxendataRoot(
+                        activity = this@MainActivity,
+                        viewModel = vm,
+                        useNavRail = useNavRail
+                    )
+                }
             }
         }
     }
@@ -226,6 +239,7 @@ private fun MaxxendataRoot(
             )
         } else {
             Scaffold(
+                containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets.safeDrawing
             ) { innerPadding ->
@@ -267,12 +281,32 @@ private fun MaxxendataRoot(
         currentRoute == VaultTab.BACKUP.route ||
         currentRoute == VaultTab.SETTINGS.route
 
+    val glass = LocalVaultGlassStyle.current
+
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             if (showChrome && !useNavRail) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = glass.cardContainerColor,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.drawBehind {
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (glass.isDark) 0.24f else 0.7f),
+                                    Color.Transparent
+                                )
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 2f
+                        )
+                    }
+                ) {
                     VaultTab.entries.forEach { tab ->
                         val selected = currentRoute == tab.route
                         NavigationBarItem(
@@ -299,7 +333,7 @@ private fun MaxxendataRoot(
                 .padding(innerPadding)
         ) {
             if (showChrome && useNavRail) {
-                NavigationRail {
+                NavigationRail(containerColor = glass.cardContainerColor) {
                     VaultTab.entries.forEach { tab ->
                         val selected = currentRoute == tab.route
                         NavigationRailItem(
@@ -329,7 +363,8 @@ private fun MaxxendataRoot(
                         viewModel = viewModel,
                         onMediaClick = { uuid ->
                             navController.navigate("viewer/$uuid")
-                        }
+                        },
+                        onOpenThemeStudio = { navController.navigate("theme_studio") }
                     )
                 }
                 composable(VaultTab.BACKUP.route) {
@@ -339,6 +374,7 @@ private fun MaxxendataRoot(
                     SettingsPairingScreen(
                         viewModel = viewModel,
                         onOpenQrScanner = { navController.navigate("qr_scanner") },
+                        onOpenThemeStudio = { navController.navigate("theme_studio") },
                         onRequestBiometricEnroll = {
                             val cipher = viewModel.createBiometricEncryptCipher()
                             if (cipher != null) {
@@ -351,6 +387,12 @@ private fun MaxxendataRoot(
                                 )
                             }
                         }
+                    )
+                }
+                composable("theme_studio") {
+                    ThemeStudioScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable("qr_scanner") {

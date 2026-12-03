@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
@@ -95,6 +96,7 @@ import java.util.Locale
 fun TimelineScreen(
     viewModel: VaultViewModel,
     onMediaClick: (String) -> Unit,
+    onOpenThemeStudio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -174,18 +176,30 @@ fun TimelineScreen(
                     Text(
                         text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ElectricCyan
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-                IconButton(
-                    onClick = { viewModel.lockVault() },
-                    modifier = Modifier.testTag("lock_vault_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Lock Vault",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenThemeStudio,
+                        modifier = Modifier.testTag("open_theme_studio_header_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = "Liquid Glass Theme Studio",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = { viewModel.lockVault() },
+                        modifier = Modifier.testTag("lock_vault_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Lock Vault",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -202,7 +216,7 @@ fun TimelineScreen(
                         label = { Text(filter.label) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = ElectricCyan
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 }

@@ -63,6 +63,7 @@ import com.example.ui.theme.AzureCloud
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.VioletLedger
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -111,107 +112,102 @@ fun BackupStatusScreen(
 
         // 1. Hybrid Sync Engine Card
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp),
+            LiquidGlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Hybrid Sync Engine", style = MaterialTheme.typography.titleLarge)
-                        if (isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = ElectricCyan
-                            )
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Hybrid Sync Engine", style = MaterialTheme.typography.titleLarge)
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
+                }
 
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = syncMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ElectricCyan
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = syncMessage,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(12.dp))
+
+                // 2 Remote Target Pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TargetStatusPill(
+                        label = "PC D:\\",
+                        configured = settings.isPcConfigured,
+                        syncedCount = allMedia.count { it.pcSynced },
+                        totalCount = allMedia.size,
+                        color = EmeraldShield,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.height(12.dp))
+                    TargetStatusPill(
+                        label = "HF Bucket",
+                        configured = settings.isHfConfigured,
+                        syncedCount = allMedia.count { it.hfSynced },
+                        totalCount = allMedia.size,
+                        color = AzureCloud,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                    // 2 Remote Target Pills
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Spacer(Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { viewModel.triggerSyncNow(forceCloudFallback = false) },
+                        enabled = !isSyncing,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("sync_now_button")
                     ) {
-                        TargetStatusPill(
-                            label = "PC D:\\",
-                            configured = settings.isPcConfigured,
-                            syncedCount = allMedia.count { it.pcSynced },
-                            totalCount = allMedia.size,
-                            color = EmeraldShield,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TargetStatusPill(
-                            label = "HF Bucket",
-                            configured = settings.isHfConfigured,
-                            syncedCount = allMedia.count { it.hfSynced },
-                            totalCount = allMedia.size,
-                            color = AzureCloud,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Sync Now")
                     }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    OutlinedButton(
+                        onClick = { viewModel.triggerSyncNow(forceCloudFallback = true) },
+                        enabled = !isSyncing && settings.isHfConfigured,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("force_hf_sync_button")
                     ) {
-                        Button(
-                            onClick = { viewModel.triggerSyncNow(forceCloudFallback = false) },
-                            enabled = !isSyncing,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("sync_now_button")
-                        ) {
-                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Sync Now")
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.triggerSyncNow(forceCloudFallback = true) },
-                            enabled = !isSyncing && settings.isHfConfigured,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("force_hf_sync_button")
-                        ) {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Cloud Push", maxLines = 1)
-                        }
+                        Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Cloud Push", maxLines = 1)
                     }
+                }
 
-                    if (settings.isPcConfigured || settings.isHfConfigured) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = { viewModel.syncRemoteTimeline() },
-                            enabled = !isSyncing,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("pull_remote_timeline_button")
-                        ) {
-                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Pull Existing Photos (PC / HF Bucket)")
-                        }
+                if (settings.isPcConfigured || settings.isHfConfigured) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.syncRemoteTimeline() },
+                        enabled = !isSyncing,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("pull_remote_timeline_button")
+                    ) {
+                        Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Pull Existing Photos (PC / HF Bucket)")
                     }
                 }
             }
@@ -416,103 +412,98 @@ private fun StoragesBreakdownCard(
     breakdown: StorageBreakdown,
     onPurgeStaging: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = 720.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Storage, contentDescription = null, tint = ElectricCyan)
-                    Spacer(Modifier.width(8.dp))
-                    Text("/storages Usage", style = MaterialTheme.typography.titleLarge)
-                }
-                Text(
-                    text = formatBytes(breakdown.totalBytes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ElectricCyan
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("/storages Usage", style = MaterialTheme.typography.titleLarge)
+            }
+            Text(
+                text = formatBytes(breakdown.totalBytes),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = breakdown.rootPath,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        val total = breakdown.totalBytes.coerceAtLeast(1L).toFloat()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            if (breakdown.blobsBytes > 0) {
+                Box(
+                    Modifier
+                        .weight((breakdown.blobsBytes / total).coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .background(ElectricCyan)
                 )
             }
-
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = breakdown.rootPath,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            val total = breakdown.totalBytes.coerceAtLeast(1L).toFloat()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                if (breakdown.blobsBytes > 0) {
-                    Box(
-                        Modifier
-                            .weight((breakdown.blobsBytes / total).coerceAtLeast(0.02f))
-                            .fillMaxHeight()
-                            .background(ElectricCyan)
-                    )
-                }
-                if (breakdown.thumbsBytes > 0) {
-                    Box(
-                        Modifier
-                            .weight((breakdown.thumbsBytes / total).coerceAtLeast(0.02f))
-                            .fillMaxHeight()
-                            .background(AzureCloud)
-                    )
-                }
-                if (breakdown.dbBytes > 0) {
-                    Box(
-                        Modifier
-                            .weight((breakdown.dbBytes / total).coerceAtLeast(0.02f))
-                            .fillMaxHeight()
-                            .background(VioletLedger)
-                    )
-                }
-                if (breakdown.stagingBytes > 0) {
-                    Box(
-                        Modifier
-                            .weight((breakdown.stagingBytes / total).coerceAtLeast(0.02f))
-                            .fillMaxHeight()
-                            .background(AmberFallback)
-                    )
-                }
+            if (breakdown.thumbsBytes > 0) {
+                Box(
+                    Modifier
+                        .weight((breakdown.thumbsBytes / total).coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .background(AzureCloud)
+                )
             }
-
-            Spacer(Modifier.height(12.dp))
-            StorageLegendRow("storages/blobs/ (.mxd)", breakdown.blobsBytes, ElectricCyan)
-            StorageLegendRow("storages/thumbs/ (.thumb.mxd)", breakdown.thumbsBytes, AzureCloud)
-            StorageLegendRow("storages/db/ (Room SQLite)", breakdown.dbBytes, VioletLedger)
-            StorageLegendRow("storages/staging/ (ephemeral)", breakdown.stagingBytes, AmberFallback)
-
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = onPurgeStaging,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("purge_staging_button")
-            ) {
-                Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Wipe /storages/staging Cache")
+            if (breakdown.dbBytes > 0) {
+                Box(
+                    Modifier
+                        .weight((breakdown.dbBytes / total).coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .background(VioletLedger)
+                )
             }
+            if (breakdown.stagingBytes > 0) {
+                Box(
+                    Modifier
+                        .weight((breakdown.stagingBytes / total).coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .background(AmberFallback)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        StorageLegendRow("storages/blobs/ (.mxd)", breakdown.blobsBytes, ElectricCyan)
+        StorageLegendRow("storages/thumbs/ (.thumb.mxd)", breakdown.thumbsBytes, AzureCloud)
+        StorageLegendRow("storages/db/ (Room SQLite)", breakdown.dbBytes, VioletLedger)
+        StorageLegendRow("storages/staging/ (ephemeral)", breakdown.stagingBytes, AmberFallback)
+
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = onPurgeStaging,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("purge_staging_button")
+        ) {
+            Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Wipe /storages/staging Cache")
         }
     }
 }
