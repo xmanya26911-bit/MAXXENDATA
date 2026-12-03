@@ -1,0 +1,565 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.db.MediaItemEntity
+import com.example.ui.TimelineFilter
+import com.example.ui.VaultViewModel
+import com.example.ui.theme.AzureCloud
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.VioletLedger
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimelineScreen(
+    viewModel: VaultViewModel,
+    onMediaClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val mediaItems by viewModel.filteredMedia.collectAsStateWithLifecycle()
+    val allItems by viewModel.allMedia.collectAsStateWithLifecycle()
+    val activeFilter by viewModel.timelineFilter.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    var showImportSheet by remember { mutableStateOf(false) }
+    var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
+    var pendingCaptureMime by remember { mutableStateOf("image/jpeg") }
+
+    // Zero-permission Android Photo Picker
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 50)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.importMediaUris(uris)
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val file = pendingCaptureFile
+        pendingCaptureFile = null
+        if (success && file != null) {
+            viewModel.importCapturedFile(
+                tempFile = file,
+                filename = "CAM_${System.currentTimeMillis()}.jpg",
+                mimeType = "image/jpeg"
+            )
+        } else {
+            file?.delete()
+        }
+    }
+
+    val captureVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CaptureVideo()
+    ) { success ->
+        val file = pendingCaptureFile
+        pendingCaptureFile = null
+        if (success && file != null) {
+            viewModel.importCapturedFile(
+                tempFile = file,
+                filename = "VID_${System.currentTimeMillis()}.mp4",
+                mimeType = "video/mp4"
+            )
+        } else {
+            file?.delete()
+        }
+    }
+
+    val groupedByDate = remember(mediaItems) {
+        groupMediaByDateHeader(mediaItems)
+    }
+
+    val fullyProtectedCount = remember(allItems) {
+        allItems.count { it.localStored && it.pcSynced && it.hfSynced && it.githubLedgerSynced }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "MAXXENDATA",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = "$fullyProtectedCount / ${allItems.size} items 4-Shield Protected",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricCyan
+                    )
+                }
+                IconButton(
+                    onClick = { viewModel.lockVault() },
+                    modifier = Modifier.testTag("lock_vault_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Lock Vault",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            // Filter Chips
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                items(TimelineFilter.entries) { filter ->
+                    FilterChip(
+                        selected = activeFilter == filter,
+                        onClick = { viewModel.setTimelineFilter(filter) },
+                        label = { Text(filter.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = ElectricCyan
+                        )
+                    )
+                }
+            }
+
+            if (mediaItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_empty_vault_1796274069606),
+                            contentDescription = "Empty encrypted vault",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(200.dp, 150.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline,
+                                    RoundedCornerShape(20.dp)
+                                )
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = if (allItems.isEmpty()) "Your Zero-Knowledge Vault is Empty" else "No matching media",
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Import photos & videos from Gallery or Camera into encrypted MXD1 files, or restore your timeline from GitHub.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(
+                                onClick = { showImportSheet = true },
+                                modifier = Modifier.testTag("empty_import_button")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import Media")
+                            }
+                            if (settings.isGithubConfigured) {
+                                OutlinedButton(
+                                    onClick = { viewModel.restoreFromGithubLedger() },
+                                    modifier = Modifier.testTag("empty_restore_button")
+                                ) {
+                                    Icon(Icons.Default.Restore, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Restore GitHub")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 114.dp),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 4.dp,
+                        bottom = 96.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    groupedByDate.forEach { (dateLabel, groupItems) ->
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = dateLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(
+                                    start = 4.dp,
+                                    top = 12.dp,
+                                    bottom = 6.dp
+                                )
+                            )
+                        }
+                        items(groupItems, key = { it.uuid }) { media ->
+                            EncryptedMediaGridTile(
+                                item = media,
+                                viewModel = viewModel,
+                                onClick = { onMediaClick(media.uuid) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = { showImportSheet = true },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp)
+                .testTag("import_fab")
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "Import media to encrypted vault")
+        }
+    }
+
+    if (showImportSheet) {
+        ModalBottomSheet(onDismissRequest = { showImportSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = "Encrypt & Import to /storages",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                ListItem(
+                    headlineContent = { Text("Pick Photos & Videos (Gallery)") },
+                    supportingContent = { Text("Zero-permission Android Photo Picker • Streaming AES-256-GCM") },
+                    leadingContent = {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = ElectricCyan)
+                    },
+                    modifier = Modifier
+                        .clickable {
+                            showImportSheet = false
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
+                        }
+                        .testTag("import_gallery_option")
+                )
+                ListItem(
+                    headlineContent = { Text("Take Encrypted Photo") },
+                    supportingContent = { Text("Captures directly to /storages/staging and wipes plaintext") },
+                    leadingContent = {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = ElectricCyan)
+                    },
+                    modifier = Modifier
+                        .clickable {
+                            showImportSheet = false
+                            val staging = viewModel.repo.storageManager.stagingFile("cap_${System.currentTimeMillis()}.jpg")
+                            pendingCaptureFile = staging
+                            pendingCaptureMime = "image/jpeg"
+                            val uri: Uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                staging
+                            )
+                            takePictureLauncher.launch(uri)
+                        }
+                        .testTag("import_camera_photo_option")
+                )
+                ListItem(
+                    headlineContent = { Text("Record Encrypted Video") },
+                    supportingContent = { Text("Streaming HMAC-SHA256 dedupId prevents OOM on 4K video") },
+                    leadingContent = {
+                        Icon(Icons.Default.Videocam, contentDescription = null, tint = ElectricCyan)
+                    },
+                    modifier = Modifier
+                        .clickable {
+                            showImportSheet = false
+                            val staging = viewModel.repo.storageManager.stagingFile("vid_${System.currentTimeMillis()}.mp4")
+                            pendingCaptureFile = staging
+                            pendingCaptureMime = "video/mp4"
+                            val uri: Uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                staging
+                            )
+                            captureVideoLauncher.launch(uri)
+                        }
+                        .testTag("import_camera_video_option")
+                )
+                if (settings.watchedFolderUri.isNotBlank()) {
+                    ListItem(
+                        headlineContent = { Text("Scan Watched Camera/DCIM Folder") },
+                        supportingContent = { Text("Imports new media from your selected SAF folder") },
+                        leadingContent = {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = EmeraldShield)
+                        },
+                        modifier = Modifier
+                            .clickable {
+                                showImportSheet = false
+                                viewModel.scanWatchedFolderNow()
+                            }
+                            .testTag("import_scan_folder_option")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EncryptedMediaGridTile(
+    item: MediaItemEntity,
+    viewModel: VaultViewModel,
+    onClick: () -> Unit
+) {
+    var thumbBitmap by remember(item.uuid) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(item.uuid, item.localStored, item.hfSynced) {
+        thumbBitmap = viewModel.loadThumbnail(item)
+    }
+
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .testTag("media_tile_${item.uuid}")
+    ) {
+        if (thumbBitmap != null) {
+            Image(
+                bitmap = thumbBitmap!!,
+                contentDescription = item.originalFilename,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = if (item.isVideo) Icons.Default.Videocam else Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = item.originalFilename,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Video badge (top-left)
+        if (item.isVideo) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Video",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    if (item.durationMs > 0L) {
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            text = formatDuration(item.durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4-Shield Protection Badge (bottom-right): Phone, PC D:\, HF Bucket, GitHub
+        Surface(
+            color = Color.Black.copy(alpha = 0.74f),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(5.dp)
+                .testTag("four_shield_badge_${item.uuid}")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MiniShieldDot(active = item.localStored, color = ElectricCyan, desc = "Phone")
+                MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
+                MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
+                MiniShieldDot(active = item.githubLedgerSynced, color = VioletLedger, desc = "GitHub")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniShieldDot(active: Boolean, color: Color, desc: String) {
+    Box(
+        modifier = Modifier
+            .size(12.dp)
+            .clip(CircleShape)
+            .background(if (active) color.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = when (desc) {
+                "Phone" -> Icons.Default.Smartphone
+                "PC D:\\" -> Icons.Default.Storage
+                "HF Bucket" -> Icons.Default.Cloud
+                else -> Icons.Default.CloudDone
+            },
+            contentDescription = "$desc: ${if (active) "Protected" else "Pending"}",
+            tint = if (active) color else Color.White.copy(alpha = 0.28f),
+            modifier = Modifier.size(8.dp)
+        )
+    }
+}
+
+private fun groupMediaByDateHeader(items: List<MediaItemEntity>): List<Pair<String, List<MediaItemEntity>>> {
+    val calNow = Calendar.getInstance()
+    val todayDay = calNow.get(Calendar.DAY_OF_YEAR)
+    val todayYear = calNow.get(Calendar.YEAR)
+
+    val calItem = Calendar.getInstance()
+    val fmt = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+
+    return items.groupBy { item ->
+        calItem.timeInMillis = item.captureTimestamp
+        val year = calItem.get(Calendar.YEAR)
+        val day = calItem.get(Calendar.DAY_OF_YEAR)
+        when {
+            year == todayYear && day == todayDay -> "Today"
+            year == todayYear && day == todayDay - 1 -> "Yesterday"
+            else -> fmt.format(Date(item.captureTimestamp))
+        }
+    }.toList()
+}
+
+private fun formatDuration(durationMs: Long): String {
+    val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return String.format(Locale.US, "%d:%02d", mins, secs)
+}

@@ -1,0 +1,343 @@
+package com.example.storage
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Base64
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import com.example.crypto.KdfAlgorithm
+import com.example.crypto.KdfParams
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+
+@JsonClass(generateAdapter = true)
+data class VaultPairingPayload(
+    val pcUrl: String? = null,
+    val pcToken: String? = null,
+    val saltHex: String? = null,
+    val kdf: String? = null,
+    val pbkdf2Iterations: Int? = null,
+    val argon2MemoryKiB: Int? = null,
+    val argon2Iterations: Int? = null,
+    val argon2Parallelism: Int? = null,
+    val hfEndpoint: String? = null,
+    val hfBucket: String? = null,
+    val hfPrefix: String? = null,
+    val hfRegion: String? = null,
+    val hfAccessKey: String? = null,
+    val hfSecretKey: String? = null,
+    val githubOwner: String? = null,
+    val githubRepo: String? = null,
+    val githubBranch: String? = null,
+    val githubManifestPath: String? = null,
+    val githubPat: String? = null
+)
+
+data class VaultSettingsSnapshot(
+    val kdfParams: KdfParams,
+    val isVaultInitialized: Boolean,
+    val biometricEnabled: Boolean,
+    val hasWrappedBiometricKey: Boolean,
+    val pcServerUrl: String,
+    val pcAuthToken: String,
+    val pcOfflineThresholdMinutes: Int,
+    val lastPcReachableAt: Long,
+    val lastPcFailedAt: Long,
+    val hfEndpoint: String,
+    val hfBucket: String,
+    val hfPrefix: String,
+    val hfRegion: String,
+    val hfAccessKey: String,
+    val hfSecretKey: String,
+    val instantCloudBackup: Boolean,
+    val githubOwner: String,
+    val githubRepo: String,
+    val githubBranch: String,
+    val githubManifestPath: String,
+    val githubPat: String,
+    val lastLedgerSyncAt: Long,
+    val wifiOnly: Boolean,
+    val requireCharging: Boolean,
+    val autoSyncEnabled: Boolean,
+    val watchedFolderUri: String,
+    val useExternalAppStorage: Boolean
+) {
+    val isPcConfigured: Boolean get() = pcServerUrl.isNotBlank()
+    val isHfConfigured: Boolean get() = hfBucket.isNotBlank() && hfAccessKey.isNotBlank() && hfSecretKey.isNotBlank()
+    val isGithubConfigured: Boolean get() = githubOwner.isNotBlank() && githubRepo.isNotBlank() && githubPat.isNotBlank()
+}
+
+class EncryptedVaultPreferences(context: Context) {
+
+    private val prefs: SharedPreferences = createEncryptedPrefs(context)
+    private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+    private val pairingAdapter = moshi.adapter(VaultPairingPayload::class.java)
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
+        return try {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                "maxxendata_vault_secrets_v1",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (_: Throwable) {
+            // Fallback only if keystore recovery is needed on corrupted backup restore
+            context.getSharedPreferences("maxxendata_vault_secrets_fallback", Context.MODE_PRIVATE)
+        }
+    }
+
+    var keyVerifier: String
+        get() = prefs.getString(KEY_VERIFIER, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_VERIFIER, value).apply()
+
+    val isVaultInitialized: Boolean
+        get() = keyVerifier.isNotBlank()
+
+    var kdfAlgorithm: KdfAlgorithm
+        get() = KdfAlgorithm.fromWireName(prefs.getString(KEY_KDF_ALGO, KdfAlgorithm.PBKDF2_SHA256.wireName))
+        set(value) = prefs.edit().putString(KEY_KDF_ALGO, value.wireName).apply()
+
+    var saltHex: String
+        get() = prefs.getString(KEY_SALT_HEX, KdfParams.DEFAULT_SALT_HEX) ?: KdfParams.DEFAULT_SALT_HEX
+        set(value) = prefs.edit().putString(KEY_SALT_HEX, value.trim().lowercase()).apply()
+
+    var pbkdf2Iterations: Int
+        get() = prefs.getInt(KEY_PBKDF2_ITERATIONS, 310_000)
+        set(value) = prefs.edit().putInt(KEY_PBKDF2_ITERATIONS, value).apply()
+
+    var argon2MemoryKiB: Int
+        get() = prefs.getInt(KEY_ARGON2_MEMORY, 65_536)
+        set(value) = prefs.edit().putInt(KEY_ARGON2_MEMORY, value).apply()
+
+    var argon2Iterations: Int
+        get() = prefs.getInt(KEY_ARGON2_ITERATIONS, 3)
+        set(value) = prefs.edit().putInt(KEY_ARGON2_ITERATIONS, value).apply()
+
+    var argon2Parallelism: Int
+        get() = prefs.getInt(KEY_ARGON2_PARALLELISM, 1)
+        set(value) = prefs.edit().putInt(KEY_ARGON2_PARALLELISM, value).apply()
+
+    fun getKdfParams(): KdfParams = KdfParams(
+        algorithm = kdfAlgorithm,
+        saltHex = saltHex,
+        pbkdf2Iterations = pbkdf2Iterations,
+        argon2MemoryKiB = argon2MemoryKiB,
+        argon2Iterations = argon2Iterations,
+        argon2Parallelism = argon2Parallelism
+    )
+
+    var biometricEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, value).apply()
+
+    fun saveWrappedBiometricKey(encryptedKey: ByteArray, iv: ByteArray) {
+        prefs.edit()
+            .putString(KEY_WRAPPED_MASTER_KEY, Base64.encodeToString(encryptedKey, Base64.NO_WRAP))
+            .putString(KEY_WRAPPED_MASTER_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+            .apply()
+    }
+
+    fun getWrappedBiometricKey(): Pair<ByteArray, ByteArray>? {
+        val enc = prefs.getString(KEY_WRAPPED_MASTER_KEY, null) ?: return null
+        val iv = prefs.getString(KEY_WRAPPED_MASTER_IV, null) ?: return null
+        return Base64.decode(enc, Base64.NO_WRAP) to Base64.decode(iv, Base64.NO_WRAP)
+    }
+
+    fun clearWrappedBiometricKey() {
+        prefs.edit()
+            .remove(KEY_WRAPPED_MASTER_KEY)
+            .remove(KEY_WRAPPED_MASTER_IV)
+            .apply()
+    }
+
+    var pcServerUrl: String
+        get() = prefs.getString(KEY_PC_URL, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_PC_URL, value.trim().trimEnd('/')).apply()
+
+    var pcAuthToken: String
+        get() = prefs.getString(KEY_PC_TOKEN, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_PC_TOKEN, value.trim()).apply()
+
+    var pcOfflineThresholdMinutes: Int
+        get() = prefs.getInt(KEY_PC_OFFLINE_THRESHOLD_MIN, 30)
+        set(value) = prefs.edit().putInt(KEY_PC_OFFLINE_THRESHOLD_MIN, value).apply()
+
+    var lastPcReachableAt: Long
+        get() = prefs.getLong(KEY_LAST_PC_REACHABLE, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_PC_REACHABLE, value).apply()
+
+    var lastPcFailedAt: Long
+        get() = prefs.getLong(KEY_LAST_PC_FAILED, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_PC_FAILED, value).apply()
+
+    var hfEndpoint: String
+        get() = prefs.getString(KEY_HF_ENDPOINT, "https://s3.huggingface.co") ?: "https://s3.huggingface.co"
+        set(value) = prefs.edit().putString(KEY_HF_ENDPOINT, value.trim().trimEnd('/')).apply()
+
+    var hfBucket: String
+        get() = prefs.getString(KEY_HF_BUCKET, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_HF_BUCKET, value.trim()).apply()
+
+    var hfPrefix: String
+        get() = prefs.getString(KEY_HF_PREFIX, "maxxendata").orEmpty()
+        set(value) = prefs.edit().putString(KEY_HF_PREFIX, value.trim().trim('/')).apply()
+
+    var hfRegion: String
+        get() = prefs.getString(KEY_HF_REGION, "us-east-1") ?: "us-east-1"
+        set(value) = prefs.edit().putString(KEY_HF_REGION, value.trim().ifEmpty { "us-east-1" }).apply()
+
+    var hfAccessKey: String
+        get() = prefs.getString(KEY_HF_ACCESS_KEY, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_HF_ACCESS_KEY, value.trim()).apply()
+
+    var hfSecretKey: String
+        get() = prefs.getString(KEY_HF_SECRET_KEY, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_HF_SECRET_KEY, value.trim()).apply()
+
+    var instantCloudBackup: Boolean
+        get() = prefs.getBoolean(KEY_INSTANT_CLOUD, false)
+        set(value) = prefs.edit().putBoolean(KEY_INSTANT_CLOUD, value).apply()
+
+    var githubOwner: String
+        get() = prefs.getString(KEY_GH_OWNER, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_GH_OWNER, value.trim()).apply()
+
+    var githubRepo: String
+        get() = prefs.getString(KEY_GH_REPO, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_GH_REPO, value.trim()).apply()
+
+    var githubBranch: String
+        get() = prefs.getString(KEY_GH_BRANCH, "main") ?: "main"
+        set(value) = prefs.edit().putString(KEY_GH_BRANCH, value.trim().ifEmpty { "main" }).apply()
+
+    var githubManifestPath: String
+        get() = prefs.getString(KEY_GH_MANIFEST_PATH, "manifest.enc") ?: "manifest.enc"
+        set(value) = prefs.edit().putString(KEY_GH_MANIFEST_PATH, value.trim().ifEmpty { "manifest.enc" }).apply()
+
+    var githubPat: String
+        get() = prefs.getString(KEY_GH_PAT, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_GH_PAT, value.trim()).apply()
+
+    var lastLedgerSyncAt: Long
+        get() = prefs.getLong(KEY_LAST_LEDGER_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_LEDGER_SYNC, value).apply()
+
+    var wifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_WIFI_ONLY, true)
+        set(value) = prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
+
+    var requireCharging: Boolean
+        get() = prefs.getBoolean(KEY_REQUIRE_CHARGING, false)
+        set(value) = prefs.edit().putBoolean(KEY_REQUIRE_CHARGING, value).apply()
+
+    var autoSyncEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SYNC, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SYNC, value).apply()
+
+    var watchedFolderUri: String
+        get() = prefs.getString(KEY_WATCHED_FOLDER_URI, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_WATCHED_FOLDER_URI, value).apply()
+
+    var useExternalAppStorage: Boolean
+        get() = prefs.getBoolean(KEY_USE_EXT_STORAGE, false)
+        set(value) = prefs.edit().putBoolean(KEY_USE_EXT_STORAGE, value).apply()
+
+    fun applyPairingJson(rawJson: String): Result<VaultPairingPayload> {
+        return runCatching {
+            val payload = pairingAdapter.fromJson(rawJson.trim())
+                ?: throw IllegalArgumentException("Empty pairing payload")
+            payload.pcUrl?.let { if (it.isNotBlank()) pcServerUrl = it }
+            payload.pcToken?.let { if (it.isNotBlank()) pcAuthToken = it }
+            payload.saltHex?.let { if (it.isNotBlank()) saltHex = it }
+            payload.kdf?.let { kdfAlgorithm = KdfAlgorithm.fromWireName(it) }
+            payload.pbkdf2Iterations?.let { pbkdf2Iterations = it }
+            payload.argon2MemoryKiB?.let { argon2MemoryKiB = it }
+            payload.argon2Iterations?.let { argon2Iterations = it }
+            payload.argon2Parallelism?.let { argon2Parallelism = it }
+            payload.hfEndpoint?.let { if (it.isNotBlank()) hfEndpoint = it }
+            payload.hfBucket?.let { if (it.isNotBlank()) hfBucket = it }
+            payload.hfPrefix?.let { if (it.isNotBlank()) hfPrefix = it }
+            payload.hfRegion?.let { if (it.isNotBlank()) hfRegion = it }
+            payload.hfAccessKey?.let { if (it.isNotBlank()) hfAccessKey = it }
+            payload.hfSecretKey?.let { if (it.isNotBlank()) hfSecretKey = it }
+            payload.githubOwner?.let { if (it.isNotBlank()) githubOwner = it }
+            payload.githubRepo?.let { if (it.isNotBlank()) githubRepo = it }
+            payload.githubBranch?.let { if (it.isNotBlank()) githubBranch = it }
+            payload.githubManifestPath?.let { if (it.isNotBlank()) githubManifestPath = it }
+            payload.githubPat?.let { if (it.isNotBlank()) githubPat = it }
+            payload
+        }
+    }
+
+    fun snapshot(): VaultSettingsSnapshot = VaultSettingsSnapshot(
+        kdfParams = getKdfParams(),
+        isVaultInitialized = isVaultInitialized,
+        biometricEnabled = biometricEnabled,
+        hasWrappedBiometricKey = getWrappedBiometricKey() != null,
+        pcServerUrl = pcServerUrl,
+        pcAuthToken = pcAuthToken,
+        pcOfflineThresholdMinutes = pcOfflineThresholdMinutes,
+        lastPcReachableAt = lastPcReachableAt,
+        lastPcFailedAt = lastPcFailedAt,
+        hfEndpoint = hfEndpoint,
+        hfBucket = hfBucket,
+        hfPrefix = hfPrefix,
+        hfRegion = hfRegion,
+        hfAccessKey = hfAccessKey,
+        hfSecretKey = hfSecretKey,
+        instantCloudBackup = instantCloudBackup,
+        githubOwner = githubOwner,
+        githubRepo = githubRepo,
+        githubBranch = githubBranch,
+        githubManifestPath = githubManifestPath,
+        githubPat = githubPat,
+        lastLedgerSyncAt = lastLedgerSyncAt,
+        wifiOnly = wifiOnly,
+        requireCharging = requireCharging,
+        autoSyncEnabled = autoSyncEnabled,
+        watchedFolderUri = watchedFolderUri,
+        useExternalAppStorage = useExternalAppStorage
+    )
+
+    companion object {
+        private const val KEY_VERIFIER = "key_verifier"
+        private const val KEY_KDF_ALGO = "kdf_algo"
+        private const val KEY_SALT_HEX = "salt_hex"
+        private const val KEY_PBKDF2_ITERATIONS = "pbkdf2_iterations"
+        private const val KEY_ARGON2_MEMORY = "argon2_memory"
+        private const val KEY_ARGON2_ITERATIONS = "argon2_iterations"
+        private const val KEY_ARGON2_PARALLELISM = "argon2_parallelism"
+        private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
+        private const val KEY_WRAPPED_MASTER_KEY = "wrapped_master_key"
+        private const val KEY_WRAPPED_MASTER_IV = "wrapped_master_iv"
+        private const val KEY_PC_URL = "pc_url"
+        private const val KEY_PC_TOKEN = "pc_token"
+        private const val KEY_PC_OFFLINE_THRESHOLD_MIN = "pc_offline_threshold_min"
+        private const val KEY_LAST_PC_REACHABLE = "last_pc_reachable"
+        private const val KEY_LAST_PC_FAILED = "last_pc_failed"
+        private const val KEY_HF_ENDPOINT = "hf_endpoint"
+        private const val KEY_HF_BUCKET = "hf_bucket"
+        private const val KEY_HF_PREFIX = "hf_prefix"
+        private const val KEY_HF_REGION = "hf_region"
+        private const val KEY_HF_ACCESS_KEY = "hf_access_key"
+        private const val KEY_HF_SECRET_KEY = "hf_secret_key"
+        private const val KEY_INSTANT_CLOUD = "instant_cloud"
+        private const val KEY_GH_OWNER = "gh_owner"
+        private const val KEY_GH_REPO = "gh_repo"
+        private const val KEY_GH_BRANCH = "gh_branch"
+        private const val KEY_GH_MANIFEST_PATH = "gh_manifest_path"
+        private const val KEY_GH_PAT = "gh_pat"
+        private const val KEY_LAST_LEDGER_SYNC = "last_ledger_sync"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_REQUIRE_CHARGING = "require_charging"
+        private const val KEY_AUTO_SYNC = "auto_sync"
+        private const val KEY_WATCHED_FOLDER_URI = "watched_folder_uri"
+        private const val KEY_USE_EXT_STORAGE = "use_ext_storage"
+    }
+}

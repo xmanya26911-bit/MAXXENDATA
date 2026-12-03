@@ -1,0 +1,6 @@
+{
+  "name": "MAXXENDATA",
+  "description": "Zero-knowledge encrypted photo & video vault and hybrid auto-backup client.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

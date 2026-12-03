@@ -1,0 +1,247 @@
+package com.example.data.network
+
+import com.example.data.db.MediaItemEntity
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
+
+@JsonClass(generateAdapter = true)
+data class CheckDedupRequest(
+    val dedupIds: List<String>
+)
+
+@JsonClass(generateAdapter = true)
+data class CheckDedupResponse(
+    val existing: List<String> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class UploadStatusResponse(
+    val uploadedChunks: Int = 0,
+    val completed: Boolean = false
+)
+
+/**
+ * Primary sync target client for Windows PC Vault (`D:\MAXXENDATA`) over LAN or Tailscale.
+ * Supports:
+ * - POST /api/check-dedup
+ * - GET  /api/upload/status
+ * - POST /api/upload/chunk (resumable 2 MB chunks)
+ * - POST /api/upload/thumb
+ * - GET  /api/blobs/{dedupId}
+ */
+class PcVaultClient {
+
+    companion object {
+        const val CHUNK_SIZE_BYTES = 2 * 1024 * 1024 // 2 MB resumable chunks
+    }
+
+    private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+    private val dedupReqAdapter = moshi.adapter(CheckDedupRequest::class.java)
+    private val dedupRespAdapter = moshi.adapter(CheckDedupResponse::class.java)
+    private val statusRespAdapter = moshi.adapter(UploadStatusResponse::class.java)
+
+    private val discoveryClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .build()
+
+    private val transferClient = OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private fun normalizeBaseUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim().trimEnd('/')
+        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
+
+    private fun Request.Builder.withAuth(token: String): Request.Builder {
+        if (token.isNotBlank()) {
+            header("Authorization", "Bearer $token")
+        }
+        return this
+    }
+
+    suspend fun pingHealth(baseUrl: String, authToken: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "${normalizeBaseUrl(baseUrl)}/api/health"
+                val req = Request.Builder()
+                    .url(url)
+                    .get()
+                    .withAuth(authToken)
+                    .build()
+                discoveryClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        error("PC server returned HTTP ${resp.code}")
+                    }
+                    "Connected (${resp.code}) to D:\\MAXXENDATA"
+                }
+            }
+        }
+
+    suspend fun checkDedup(
+        baseUrl: String,
+        authToken: String,
+        dedupIds: List<String>
+    ): Result<Set<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (dedupIds.isEmpty()) return@runCatching emptySet()
+            val url = "${normalizeBaseUrl(baseUrl)}/api/check-dedup"
+            val json = dedupReqAdapter.toJson(CheckDedupRequest(dedupIds))
+            val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url(url)
+                .post(body)
+                .withAuth(authToken)
+                .build()
+            discoveryClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error("PC check-dedup failed: HTTP ${resp.code}")
+                }
+                val raw = resp.body?.string().orEmpty()
+                val parsed = if (raw.isNotBlank()) dedupRespAdapter.fromJson(raw) else null
+                parsed?.existing?.toSet() ?: emptySet()
+            }
+        }
+    }
+
+    suspend fun uploadMxdResumable(
+        baseUrl: String,
+        authToken: String,
+        item: MediaItemEntity,
+        mxdFile: File,
+        thumbFile: File?,
+        onProgress: (Int) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(mxdFile.exists()) { "Encrypted blob missing for ${item.uuid}" }
+            val normalized = normalizeBaseUrl(baseUrl)
+            val totalSize = mxdFile.length()
+            val totalChunks = ((totalSize + CHUNK_SIZE_BYTES - 1) / CHUNK_SIZE_BYTES).toInt().coerceAtLeast(1)
+
+            // Query resumable chunk offset
+            var startChunk = 0
+            runCatching {
+                val statusReq = Request.Builder()
+                    .url("$normalized/api/upload/status?dedupId=${item.dedupId}&uuid=${item.uuid}")
+                    .get()
+                    .withAuth(authToken)
+                    .build()
+                discoveryClient.newCall(statusReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val parsed = resp.body?.string()?.takeIf { it.isNotBlank() }
+                            ?.let { statusRespAdapter.fromJson(it) }
+                        if (parsed != null) {
+                            if (parsed.completed) {
+                                onProgress(100)
+                                return@runCatching
+                            }
+                            startChunk = parsed.uploadedChunks.coerceIn(0, totalChunks)
+                        }
+                    }
+                }
+            }
+
+            val chunkBuffer = ByteArray(CHUNK_SIZE_BYTES)
+            RandomAccessFile(mxdFile, "r").use { raf ->
+                for (chunkIndex in startChunk until totalChunks) {
+                    val offset = chunkIndex.toLong() * CHUNK_SIZE_BYTES
+                    raf.seek(offset)
+                    val toRead = minOf(CHUNK_SIZE_BYTES.toLong(), totalSize - offset).toInt()
+                    var totalRead = 0
+                    while (totalRead < toRead) {
+                        val r = raf.read(chunkBuffer, totalRead, toRead - totalRead)
+                        if (r == -1) break
+                        totalRead += r
+                    }
+                    val body = chunkBuffer.toRequestBody(
+                        "application/octet-stream".toMediaType(),
+                        0,
+                        totalRead
+                    )
+                    val req = Request.Builder()
+                        .url("$normalized/api/upload/chunk")
+                        .post(body)
+                        .withAuth(authToken)
+                        .header("X-Upload-Uuid", item.uuid)
+                        .header("X-Dedup-Id", item.dedupId)
+                        .header("X-Blob-Sha256", item.blobSha256)
+                        .header("X-Chunk-Index", chunkIndex.toString())
+                        .header("X-Total-Chunks", totalChunks.toString())
+                        .header("X-Chunk-Offset", offset.toString())
+                        .header("X-File-Size", totalSize.toString())
+                        .header("X-Original-Filename", item.originalFilename)
+                        .header("X-Mime-Type", item.mimeType)
+                        .header("X-Capture-Timestamp", item.captureTimestamp.toString())
+                        .build()
+
+                    transferClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            error("Chunk $chunkIndex/$totalChunks failed: HTTP ${resp.code}")
+                        }
+                    }
+                    val pct = (((chunkIndex + 1) * 100) / totalChunks).coerceIn(1, 98)
+                    onProgress(pct)
+                }
+            }
+
+            if (thumbFile != null && thumbFile.exists()) {
+                val thumbBody = thumbFile.readBytes().toRequestBody("application/octet-stream".toMediaType())
+                val thumbReq = Request.Builder()
+                    .url("$normalized/api/upload/thumb")
+                    .post(thumbBody)
+                    .withAuth(authToken)
+                    .header("X-Upload-Uuid", item.uuid)
+                    .header("X-Dedup-Id", item.dedupId)
+                    .build()
+                transferClient.newCall(thumbReq).execute().close()
+            }
+
+            onProgress(100)
+        }
+    }
+
+    suspend fun downloadObject(
+        baseUrl: String,
+        authToken: String,
+        path: String,
+        destFile: File
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val normalized = normalizeBaseUrl(baseUrl)
+            val req = Request.Builder()
+                .url("$normalized/$path")
+                .get()
+                .withAuth(authToken)
+                .build()
+            transferClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("PC download HTTP ${resp.code}")
+                val body = resp.body ?: error("Empty body from PC")
+                destFile.parentFile?.mkdirs()
+                body.byteStream().use { input ->
+                    destFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                Unit
+            }
+        }
+    }
+}

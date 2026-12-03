@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">MAXXENDATA</string>
+    <string name="vault_subtitle">Zero-Knowledge Hybrid Media Vault</string>
+    <string name="unlock_vault">Unlock Vault</string>
+    <string name="unlock_biometric">Unlock with Biometrics</string>
+    <string name="tab_timeline">Timeline</string>
+    <string name="tab_backup">Backup &amp; Storages</string>
+    <string name="tab_settings">Pairing &amp; Settings</string>
+    <string name="sync_now">Sync Now</string>
+    <string name="safe_free_up">Safe Free-Up Space</string>
+</resources>
