@@ -84,7 +84,7 @@ fun BackupStatusScreen(
     var showFreeUpConfirm by remember { mutableStateOf(false) }
 
     val pendingQueue = remember(allMedia) {
-        allMedia.filter { !it.pcSynced || !it.hfSynced || !it.githubLedgerSynced }
+        allMedia.filter { !it.pcSynced || !it.hfSynced }
     }
     val reclaimableBytes = remember(freeUpEligible) {
         freeUpEligible.sumOf { it.originalSizeBytes }
@@ -143,7 +143,7 @@ fun BackupStatusScreen(
                     )
                     Spacer(Modifier.height(12.dp))
 
-                    // 3 Remote Target Pills
+                    // 2 Remote Target Pills
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -162,14 +162,6 @@ fun BackupStatusScreen(
                             syncedCount = allMedia.count { it.hfSynced },
                             totalCount = allMedia.size,
                             color = AzureCloud,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TargetStatusPill(
-                            label = "GitHub",
-                            configured = settings.isGithubConfigured,
-                            syncedCount = allMedia.count { it.githubLedgerSynced },
-                            totalCount = allMedia.size,
-                            color = VioletLedger,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -203,22 +195,6 @@ fun BackupStatusScreen(
                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Cloud Push", maxLines = 1)
-                        }
-                    }
-
-                    if (settings.isGithubConfigured) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = { viewModel.restoreFromGithubLedger() },
-                            enabled = !isSyncing,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("restore_github_ledger_button")
-                        ) {
-                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Fetch & Decrypt GitHub manifest.enc")
                         }
                     }
                 }
@@ -258,7 +234,7 @@ fun BackupStatusScreen(
                         Column {
                             Text("Safe Free-Up Space", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                text = "Deletes phone camera originals ONLY when confirmed on PC D:\\ + HF Bucket + GitHub Ledger",
+                                text = "Deletes phone camera originals ONLY when confirmed on PC D:\\ + HF Bucket",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -360,10 +336,9 @@ fun BackupStatusScreen(
             title = { Text("Confirm Safe Free-Up Space") },
             text = {
                 Text(
-                    "MAXXENDATA verified that ${freeUpEligible.size} original camera item(s) (${formatBytes(reclaimableBytes)}) are encrypted and confirmed on ALL 3 targets:\n\n" +
+                    "MAXXENDATA verified that ${freeUpEligible.size} original camera item(s) (${formatBytes(reclaimableBytes)}) are encrypted and confirmed on ALL remote targets:\n\n" +
                         "1. Windows PC (D:\\MAXXENDATA)\n" +
-                        "2. Private Hugging Face Bucket\n" +
-                        "3. Private GitHub Ledger (manifest.enc)\n\n" +
+                        "2. Private Hugging Face Bucket\n\n" +
                         "Only those original unencrypted copies will be removed from your phone's gallery/DCIM folder. Encrypted .mxd vault copies stay safe."
                 )
             },
@@ -577,14 +552,14 @@ private fun PendingQueueRow(item: MediaItemEntity) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${item.protectionCount}/4",
+                    text = "${item.protectionCount}/3",
                     style = MaterialTheme.typography.labelMedium,
                     color = ElectricCyan
                 )
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "PC:${if (item.pcSynced) "✓" else "…"}  HF:${if (item.hfSynced) "✓" else "…"}  GH:${if (item.githubLedgerSynced) "✓" else "…"}  •  ${formatBytes(item.encryptedSizeBytes)}",
+                text = "PC:${if (item.pcSynced) "✓" else "…"}  HF:${if (item.hfSynced) "✓" else "…"}  •  ${formatBytes(item.encryptedSizeBytes)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -353,44 +353,10 @@ class VaultRepository(
                     }
                 }
 
-                // 3. GitHub Ledger Sync (`manifest.enc`)
-                if (settings.isGithubConfigured) {
-                    if (sessionManager.isUnlocked.value) {
-                        rebuildLocalEncryptedManifestCache()
-                    }
-                    val manifestFile = storageManager.manifestCacheFile()
-                    val pendingLedger = vaultDao.getPendingGithubLedgerSync()
-                    if (manifestFile.exists() && (pendingLedger.isNotEmpty() || pcUploaded > 0 || hfUploaded > 0)) {
-                        _syncStatusMessage.value = "Updating GitHub manifest.enc ledger..."
-                        val ghCfg = GitHubLedgerConfig(
-                            owner = settings.githubOwner,
-                            repo = settings.githubRepo,
-                            branch = settings.githubBranch,
-                            manifestPath = settings.githubManifestPath,
-                            pat = settings.githubPat
-                        )
-                        val pushRes = gitHubClient.pushEncryptedManifest(ghCfg, manifestFile.readBytes())
-                        if (pushRes.isSuccess) {
-                            vaultDao.markAllGithubLedgerSynced()
-                            prefs.lastLedgerSyncAt = System.currentTimeMillis()
-                            ledgerUpdated = true
-                            vaultDao.insertLog(
-                                SyncLogEntity(target = "GITHUB", message = "Pushed encrypted manifest.enc to ${ghCfg.owner}/${ghCfg.repo}")
-                            )
-                        } else {
-                            val err = pushRes.exceptionOrNull()?.message ?: "GitHub push failed"
-                            vaultDao.insertLog(
-                                SyncLogEntity(target = "GITHUB", message = err, isError = true)
-                            )
-                        }
-                    }
-                }
-
                 vaultDao.trimOldLogs()
                 val summaryMsg = buildString {
                     append("PC: $pcUploaded up, $pcDedupSkipped dedup")
                     if (shouldRunHf) append(" • HF: $hfUploaded up")
-                    if (ledgerUpdated) append(" • GitHub OK")
                 }
                 _syncStatusMessage.value = summaryMsg
                 Result.success(
@@ -400,7 +366,7 @@ class VaultRepository(
                         pcUploaded = pcUploaded,
                         hfUploaded = hfUploaded,
                         hfSkipped = hfSkipped,
-                        ledgerUpdated = ledgerUpdated,
+                        ledgerUpdated = false,
                         fallbackTriggered = shouldRunHf && !pcReachable,
                         message = summaryMsg
                     )
@@ -610,9 +576,9 @@ class VaultRepository(
 
     suspend fun getSafeFreeUpEligibleItems(): List<MediaItemEntity> =
         withContext(Dispatchers.IO) {
-            // Strict 3-target confirmation guard
+            // Strict remote-copy confirmation guard (PC + HF Bucket)
             vaultDao.getSafeFreeUpEligible().filter {
-                it.pcSynced && it.hfSynced && it.githubLedgerSynced && !it.localOriginalDeleted
+                it.pcSynced && it.hfSynced && !it.localOriginalDeleted
             }
         }
 
@@ -626,7 +592,7 @@ class VaultRepository(
     suspend fun executeSafeFreeUpSpace(items: List<MediaItemEntity>): FreeUpPreparation =
         withContext(Dispatchers.IO) {
             val strictlyVerified = items.filter {
-                it.pcSynced && it.hfSynced && it.githubLedgerSynced && !it.localOriginalDeleted && !it.sourceUri.isNullOrBlank()
+                it.pcSynced && it.hfSynced && !it.localOriginalDeleted && !it.sourceUri.isNullOrBlank()
             }
             var safDeleted = 0
             var freedBytes = 0L
@@ -654,7 +620,7 @@ class VaultRepository(
                 vaultDao.insertLog(
                     SyncLogEntity(
                         target = "FREEUP",
-                        message = "Safely removed $safDeleted verified camera copies (confirmed on PC D:\\ + HF + GitHub)"
+                        message = "Safely removed $safDeleted verified camera copies (confirmed on PC D:\\ + HF Bucket)"
                     )
                 )
             }

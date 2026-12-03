@@ -101,12 +101,6 @@ fun SettingsPairingScreen(
     var hfSecretKey by remember(settings.hfSecretKey) { mutableStateOf(settings.hfSecretKey) }
     var instantCloud by remember(settings.instantCloudBackup) { mutableStateOf(settings.instantCloudBackup) }
 
-    var ghOwner by remember(settings.githubOwner) { mutableStateOf(settings.githubOwner) }
-    var ghRepo by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
-    var ghBranch by remember(settings.githubBranch) { mutableStateOf(settings.githubBranch) }
-    var ghManifestPath by remember(settings.githubManifestPath) { mutableStateOf(settings.githubManifestPath) }
-    var ghPat by remember(settings.githubPat) { mutableStateOf(settings.githubPat) }
-
     var otaUrl by remember(settings.otaServerUrl) { mutableStateOf(settings.otaServerUrl) }
     var otaKey by remember(settings.otaAccessKey) { mutableStateOf(settings.otaAccessKey) }
     var autoCheckUpdates by remember(settings.autoCheckUpdates) { mutableStateOf(settings.autoCheckUpdates) }
@@ -155,7 +149,7 @@ fun SettingsPairingScreen(
                 Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = ElectricCyan)
             }) {
                 Text(
-                    text = "Scan the pairing QR code from your Windows PC Vault app to auto-fill PC URL, shared salt, HF Bucket S3 keys, and GitHub Ledger.",
+                    text = "Scan the pairing QR code from your Windows PC Vault app to auto-fill PC URL, shared salt, and HF Bucket S3 keys.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -439,96 +433,14 @@ fun SettingsPairingScreen(
             }
         }
 
-        // 5. GitHub Ledger (`manifest.enc`)
-        item {
-            SectionCard(title = "Disaster Recovery: GitHub Ledger", icon = {
-                Icon(Icons.Default.Code, contentDescription = null, tint = VioletLedger)
-            }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = ghOwner,
-                        onValueChange = { ghOwner = it },
-                        label = { Text("GitHub Owner") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = ghRepo,
-                        onValueChange = { ghRepo = it },
-                        label = { Text("Private Repo") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = ghBranch,
-                        onValueChange = { ghBranch = it },
-                        label = { Text("Branch") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = ghManifestPath,
-                        onValueChange = { ghManifestPath = it },
-                        label = { Text("Manifest File") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = ghPat,
-                    onValueChange = { ghPat = it },
-                    label = { Text("GitHub PAT (Fine-Grained Contents R/W)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            viewModel.updateGithubConfig(ghOwner, ghRepo, ghBranch, ghManifestPath, ghPat)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Save GitHub")
-                    }
-                    OutlinedButton(
-                        onClick = { viewModel.testGithubConnection() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Test Repo")
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { viewModel.restoreFromGithubLedger() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Restore Timeline from manifest.enc")
-                }
-            }
-        }
-
-        // 6. WorkManager & /storages Watcher Policies
+        // 5. WorkManager & /storages Watcher Policies
         item {
             SectionCard(title = "WorkManager & Folder Watcher", icon = {
                 Icon(Icons.Default.FolderOpen, contentDescription = null, tint = ElectricCyan)
             }) {
                 PolicySwitchRow(
                     title = "Background Auto-Sync (WorkManager)",
-                    subtitle = "Periodic 15m hybrid sync across PC, HF & GitHub",
+                    subtitle = "Periodic 15m hybrid sync across PC D:\\ & HF Bucket",
                     checked = settings.autoSyncEnabled,
                     onCheckedChange = {
                         viewModel.updateSyncPolicies(

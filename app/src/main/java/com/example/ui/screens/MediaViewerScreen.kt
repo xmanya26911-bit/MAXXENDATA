@@ -180,7 +180,7 @@ fun MediaViewerScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Text(
-                    text = "4-SHIELD PROTECTION STATUS (${media.protectionCount}/4)",
+                    text = "3-SHIELD PROTECTION STATUS (${media.protectionCount}/3)",
                     style = MaterialTheme.typography.labelMedium,
                     color = ElectricCyan
                 )
@@ -189,7 +189,6 @@ fun MediaViewerScreen(
                 ShieldRow("Phone (/storages)", media.localStored, ElectricCyan)
                 ShieldRow("Windows PC (D:\\MAXXENDATA)", media.pcSynced, EmeraldShield)
                 ShieldRow("Hugging Face Bucket", media.hfSynced, AzureCloud)
-                ShieldRow("GitHub Ledger (manifest.enc)", media.githubLedgerSynced, VioletLedger)
 
                 Spacer(Modifier.height(16.dp))
                 Surface(

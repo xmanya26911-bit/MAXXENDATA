@@ -33,7 +33,7 @@ enum class TimelineFilter(val label: String) {
     ALL("All"),
     PHOTOS("Photos"),
     VIDEOS("Videos"),
-    PROTECTED("4/4 Shield"),
+    PROTECTED("3/3 Shield"),
     PENDING("Pending")
 }
 
@@ -78,10 +78,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             TimelineFilter.PHOTOS -> items.filter { !it.isVideo }
             TimelineFilter.VIDEOS -> items.filter { it.isVideo }
             TimelineFilter.PROTECTED -> items.filter {
-                it.localStored && it.pcSynced && it.hfSynced && it.githubLedgerSynced
+                it.localStored && it.pcSynced && it.hfSynced
             }
             TimelineFilter.PENDING -> items.filter {
-                !it.pcSynced || !it.hfSynced || !it.githubLedgerSynced
+                !it.pcSynced || !it.hfSynced
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -307,7 +307,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val eligible = repo.getSafeFreeUpEligibleItems()
             if (eligible.isEmpty()) {
-                _statusBanner.value = "No items verified across PC + HF Bucket + GitHub yet"
+                _statusBanner.value = "No items verified across PC + HF Bucket yet"
                 return@launch
             }
             val prep = repo.executeSafeFreeUpSpace(eligible)
@@ -337,7 +337,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val res = prefs.applyPairingJson(rawJson)
         refreshSettingsAndStorage()
         return if (res.isSuccess) {
-            _statusBanner.value = "Paired PC Vault, Salt, HF Bucket & GitHub credentials"
+            _statusBanner.value = "Paired PC Vault, Salt & HF Bucket credentials"
             true
         } else {
             _statusBanner.value = "Invalid pairing QR/JSON: ${res.exceptionOrNull()?.message}"

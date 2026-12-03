@@ -43,8 +43,8 @@ data class MediaItemEntity(
     val localOriginalDeleted: Boolean = false
 ) {
     val protectionCount: Int
-        get() = listOf(localStored, pcSynced, hfSynced, githubLedgerSynced).count { it }
+        get() = listOf(localStored, pcSynced, hfSynced).count { it }
 
     val isFullyBackedUpRemotely: Boolean
-        get() = pcSynced && hfSynced && githubLedgerSynced
+        get() = pcSynced && hfSynced
 }

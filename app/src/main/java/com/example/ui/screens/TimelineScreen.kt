@@ -153,7 +153,7 @@ fun TimelineScreen(
     }
 
     val fullyProtectedCount = remember(allItems) {
-        allItems.count { it.localStored && it.pcSynced && it.hfSynced && it.githubLedgerSynced }
+        allItems.count { it.localStored && it.pcSynced && it.hfSynced }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -172,7 +172,7 @@ fun TimelineScreen(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "$fullyProtectedCount / ${allItems.size} items 4-Shield Protected",
+                        text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
                         style = MaterialTheme.typography.labelMedium,
                         color = ElectricCyan
                     )
@@ -240,7 +240,7 @@ fun TimelineScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Import photos & videos from Gallery or Camera into encrypted MXD1 files, or restore your timeline from GitHub.",
+                            text = "Import photos & videos from Gallery or Camera into encrypted MXD1 files.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -254,16 +254,6 @@ fun TimelineScreen(
                                 Icon(Icons.Default.Add, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Import Media")
-                            }
-                            if (settings.isGithubConfigured) {
-                                OutlinedButton(
-                                    onClick = { viewModel.restoreFromGithubLedger() },
-                                    modifier = Modifier.testTag("empty_restore_button")
-                                ) {
-                                    Icon(Icons.Default.Restore, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Restore GitHub")
-                                }
                             }
                         }
                     }
@@ -491,7 +481,7 @@ private fun EncryptedMediaGridTile(
             }
         }
 
-        // 4-Shield Protection Badge (bottom-right): Phone, PC D:\, HF Bucket, GitHub
+        // 3-Shield Protection Badge (bottom-right): Phone, PC D:\, HF Bucket
         Surface(
             color = Color.Black.copy(alpha = 0.74f),
             shape = RoundedCornerShape(8.dp),
@@ -508,7 +498,6 @@ private fun EncryptedMediaGridTile(
                 MiniShieldDot(active = item.localStored, color = ElectricCyan, desc = "Phone")
                 MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
                 MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
-                MiniShieldDot(active = item.githubLedgerSynced, color = VioletLedger, desc = "GitHub")
             }
         }
     }

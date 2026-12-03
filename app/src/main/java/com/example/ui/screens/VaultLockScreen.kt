@@ -333,7 +333,7 @@ fun VaultLockScreen(
             text = {
                 Column {
                     Text(
-                        "Paste the pairing JSON exported from your Windows PC Vault to sync the exact salt, KDF, HF Bucket, and GitHub Ledger before unlocking.",
+                        "Paste the pairing JSON exported from your Windows PC Vault to sync the exact salt, KDF, and HF Bucket before unlocking.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(12.dp))

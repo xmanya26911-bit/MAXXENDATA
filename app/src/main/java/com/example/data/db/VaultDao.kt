@@ -34,7 +34,7 @@ interface VaultDao {
 
     @Query(
         "SELECT * FROM media_items WHERE pc_synced = 1 AND hf_synced = 1 " +
-            "AND github_ledger_synced = 1 AND localOriginalDeleted = 0 " +
+            "AND localOriginalDeleted = 0 " +
             "AND sourceUri IS NOT NULL ORDER BY captureTimestamp DESC"
     )
     suspend fun getSafeFreeUpEligible(): List<MediaItemEntity>
