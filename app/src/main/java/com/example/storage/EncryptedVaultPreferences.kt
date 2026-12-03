@@ -255,7 +255,7 @@ class EncryptedVaultPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_USE_EXT_STORAGE, value).apply()
 
     var otaServerUrl: String
-        get() = prefs.getString(KEY_OTA_URL, "").orEmpty()
+        get() = prefs.getString(KEY_OTA_URL, DEFAULT_OTA_URL).orEmpty()
         set(value) = prefs.edit().putString(KEY_OTA_URL, value.trim().trimEnd('/')).apply()
 
     var otaAccessKey: String
@@ -363,6 +363,7 @@ class EncryptedVaultPreferences(context: Context) {
         private const val KEY_WATCHED_FOLDER_URI = "watched_folder_uri"
         private const val KEY_USE_EXT_STORAGE = "use_ext_storage"
         private const val KEY_OTA_URL = "ota_url"
+        private const val DEFAULT_OTA_URL = "https://maxxendata-ota.vercel.app"
         private const val KEY_OTA_ACCESS_KEY = "ota_access_key"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
     }
