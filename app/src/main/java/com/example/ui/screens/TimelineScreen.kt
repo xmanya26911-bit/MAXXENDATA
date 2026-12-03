@@ -240,7 +240,7 @@ fun TimelineScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Import photos & videos from Gallery or Camera into encrypted MXD1 files.",
+                            text = "Import photos & videos from Gallery or Camera into encrypted MXD1 files, or pull existing vaulted media from your PC / HF Bucket.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -254,6 +254,16 @@ fun TimelineScreen(
                                 Icon(Icons.Default.Add, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Import Media")
+                            }
+                            if (settings.isPcConfigured || settings.isHfConfigured) {
+                                OutlinedButton(
+                                    onClick = { viewModel.syncRemoteTimeline() },
+                                    modifier = Modifier.testTag("empty_restore_button")
+                                ) {
+                                    Icon(Icons.Default.Restore, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Pull Photos")
+                                }
                             }
                         }
                     }

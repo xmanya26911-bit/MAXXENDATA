@@ -197,6 +197,22 @@ fun BackupStatusScreen(
                             Text("Cloud Push", maxLines = 1)
                         }
                     }
+
+                    if (settings.isPcConfigured || settings.isHfConfigured) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.syncRemoteTimeline() },
+                            enabled = !isSyncing,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("pull_remote_timeline_button")
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Pull Existing Photos (PC / HF Bucket)")
+                        }
+                    }
                 }
             }
         }

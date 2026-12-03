@@ -354,9 +354,11 @@ class VaultRepository(
                 }
 
                 vaultDao.trimOldLogs()
+                val pulledCount = syncRemoteTimelineToPhoneInternal().getOrDefault(0)
                 val summaryMsg = buildString {
                     append("PC: $pcUploaded up, $pcDedupSkipped dedup")
                     if (shouldRunHf) append(" • HF: $hfUploaded up")
+                    if (pulledCount > 0) append(" • +$pulledCount pulled")
                 }
                 _syncStatusMessage.value = summaryMsg
                 Result.success(
@@ -441,15 +443,144 @@ class VaultRepository(
         }
     }
 
+    suspend fun syncRemoteTimelineToPhone(): Result<Int> = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            syncRemoteTimelineToPhoneInternal()
+        }
+    }
+
+    private suspend fun syncRemoteTimelineToPhoneInternal(): Result<Int> {
+        return runCatching {
+            val settings = prefs.snapshot()
+            var sourceLabel = ""
+
+            val pcItems = if (settings.isPcConfigured) {
+                pcClient.fetchCompanionTimeline(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
+            } else {
+                null
+            }
+
+            val remoteList = if (!pcItems.isNullOrEmpty()) {
+                sourceLabel = "PC D:\\"
+                pcItems
+            } else if (settings.isHfConfigured) {
+                sourceLabel = "HF Bucket"
+                val hfCfg = HfS3Config(
+                    endpoint = settings.hfEndpoint,
+                    bucket = settings.hfBucket,
+                    prefix = settings.hfPrefix,
+                    region = settings.hfRegion,
+                    accessKey = settings.hfAccessKey,
+                    secretKey = settings.hfSecretKey
+                )
+                hfClient.listVaultEntries(hfCfg).getOrThrow().map { entry ->
+                    com.example.data.network.CompanionTimelineItem(
+                        uuid = entry.dedupId,
+                        originalFilename = "IMG_${entry.dedupId.take(12)}.jpg",
+                        mimeType = "image/jpeg",
+                        captureTimestamp = entry.lastModifiedMs,
+                        importedAt = entry.lastModifiedMs,
+                        originalSizeBytes = (entry.blobSize - 32L).coerceAtLeast(0L),
+                        encryptedSizeBytes = entry.blobSize,
+                        thumbSizeBytes = 0L,
+                        dedupId = entry.dedupId,
+                        blobSha256 = "",
+                        isVideo = false,
+                        durationMs = 0L,
+                        width = 0,
+                        height = 0,
+                        pcSynced = false,
+                        hfSynced = true
+                    )
+                }
+            } else {
+                emptyList()
+            }
+
+            if (remoteList.isEmpty()) return@runCatching 0
+
+            val existingByDedup = vaultDao.getAllMediaOnce().associateBy { it.dedupId.lowercase() }
+            val toUpsert = mutableListOf<MediaItemEntity>()
+            var addedCount = 0
+
+            for (remote in remoteList) {
+                val key = remote.dedupId.trim().lowercase()
+                if (key.isEmpty()) continue
+                val existing = existingByDedup[key]
+                if (existing != null) {
+                    val nextPc = existing.pcSynced || remote.pcSynced
+                    val nextHf = existing.hfSynced || remote.hfSynced
+                    if (nextPc != existing.pcSynced || nextHf != existing.hfSynced) {
+                        toUpsert.add(
+                            existing.copy(
+                                pcSynced = nextPc,
+                                hfSynced = nextHf
+                            )
+                        )
+                    }
+                } else {
+                    val localExists = storageManager.blobFile(remote.uuid).exists()
+                    toUpsert.add(
+                        MediaItemEntity(
+                            uuid = remote.uuid,
+                            originalFilename = remote.originalFilename,
+                            mimeType = remote.mimeType,
+                            captureTimestamp = remote.captureTimestamp,
+                            importedAt = remote.importedAt,
+                            originalSizeBytes = remote.originalSizeBytes,
+                            encryptedSizeBytes = remote.encryptedSizeBytes,
+                            thumbSizeBytes = remote.thumbSizeBytes,
+                            dedupId = key,
+                            blobSha256 = remote.blobSha256,
+                            sourceUri = null,
+                            isVideo = remote.isVideo,
+                            durationMs = remote.durationMs,
+                            width = remote.width,
+                            height = remote.height,
+                            localStored = localExists,
+                            pcSynced = remote.pcSynced,
+                            hfSynced = remote.hfSynced,
+                            githubLedgerSynced = false,
+                            localOriginalDeleted = false
+                        )
+                    )
+                    addedCount++
+                }
+            }
+
+            if (toUpsert.isNotEmpty()) {
+                vaultDao.upsertAll(toUpsert)
+                if (addedCount > 0) {
+                    vaultDao.insertLog(
+                        SyncLogEntity(
+                            target = if (sourceLabel == "HF Bucket") "HF" else "PC",
+                            message = "Indexed $addedCount existing item(s) onto phone timeline from $sourceLabel"
+                        )
+                    )
+                }
+            }
+            addedCount
+        }
+    }
+
     suspend fun getOrFetchDecryptedThumbnail(item: MediaItemEntity): ImageBitmap? =
         withContext(Dispatchers.IO) {
             sessionManager.getCachedThumbnail(item.uuid)?.let { return@withContext it }
             val masterKey = sessionManager.getMasterKeyCopy() ?: return@withContext null
             try {
                 val thumbFile = storageManager.thumbFile(item.uuid)
-                if (!thumbFile.exists()) {
+                if (!thumbFile.exists() || thumbFile.length() == 0L) {
                     val settings = prefs.snapshot()
-                    if (item.hfSynced && settings.isHfConfigured) {
+                    var fetched = false
+                    if (item.pcSynced && settings.isPcConfigured) {
+                        fetched = pcClient.downloadObject(
+                            settings.pcServerUrl,
+                            settings.pcAuthToken,
+                            "api/thumbs/${item.dedupId}",
+                            thumbFile
+                        ).isSuccess && thumbFile.exists() && thumbFile.length() > 0L
+                    }
+                    if (!fetched && item.hfSynced && settings.isHfConfigured) {
                         val hfCfg = HfS3Config(
                             endpoint = settings.hfEndpoint,
                             bucket = settings.hfBucket,
@@ -459,16 +590,9 @@ class VaultRepository(
                             secretKey = settings.hfSecretKey
                         )
                         hfClient.getObjectToFile(hfCfg, hfCfg.thumbKey(item.dedupId), thumbFile)
-                    } else if (item.pcSynced && settings.isPcConfigured) {
-                        pcClient.downloadObject(
-                            settings.pcServerUrl,
-                            settings.pcAuthToken,
-                            "api/thumbs/${item.dedupId}",
-                            thumbFile
-                        )
                     }
                 }
-                if (!thumbFile.exists()) return@withContext null
+                if (!thumbFile.exists() || thumbFile.length() == 0L) return@withContext null
                 val encBytes = thumbFile.readBytes()
                 val plainJpeg = VaultCrypto.decryptMxdToBytes(encBytes, masterKey)
                 val bmp = BitmapFactory.decodeByteArray(plainJpeg, 0, plainJpeg.size)
@@ -491,7 +615,18 @@ class VaultRepository(
 
                 val settings = prefs.snapshot()
                 var downloaded = false
-                if (item.hfSynced && settings.isHfConfigured) {
+                if (item.pcSynced && settings.isPcConfigured) {
+                    if (pcClient.downloadObject(
+                            settings.pcServerUrl,
+                            settings.pcAuthToken,
+                            "api/blobs/${item.dedupId}",
+                            blobFile
+                        ).isSuccess
+                    ) {
+                        downloaded = true
+                    }
+                }
+                if (!downloaded && item.hfSynced && settings.isHfConfigured) {
                     val hfCfg = HfS3Config(
                         endpoint = settings.hfEndpoint,
                         bucket = settings.hfBucket,
@@ -501,17 +636,6 @@ class VaultRepository(
                         secretKey = settings.hfSecretKey
                     )
                     if (hfClient.getObjectToFile(hfCfg, hfCfg.blobKey(item.dedupId), blobFile).isSuccess) {
-                        downloaded = true
-                    }
-                }
-                if (!downloaded && item.pcSynced && settings.isPcConfigured) {
-                    if (pcClient.downloadObject(
-                            settings.pcServerUrl,
-                            settings.pcAuthToken,
-                            "api/blobs/${item.dedupId}",
-                            blobFile
-                        ).isSuccess
-                    ) {
                         downloaded = true
                     }
                 }

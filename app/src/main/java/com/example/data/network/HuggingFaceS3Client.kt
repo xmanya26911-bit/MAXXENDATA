@@ -9,7 +9,10 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
 import okio.source
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
+import java.io.StringReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -19,6 +22,13 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+
+data class HfRemoteEntry(
+    val dedupId: String,
+    val blobSize: Long,
+    val lastModifiedMs: Long,
+    val hasThumb: Boolean
+)
 
 data class HfS3Config(
     val endpoint: String,
@@ -156,14 +166,153 @@ class HuggingFaceS3Client {
                 }
                 val body = resp.body ?: error("Empty HF S3 body")
                 destFile.parentFile?.mkdirs()
-                body.byteStream().use { input ->
-                    destFile.outputStream().use { output ->
-                        input.copyTo(output)
+                val tmpFile = File(destFile.parentFile, ".${destFile.name}.tmp.${System.nanoTime()}")
+                try {
+                    body.byteStream().use { input ->
+                        tmpFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
                     }
+                    if (!tmpFile.renameTo(destFile)) {
+                        tmpFile.copyTo(destFile, overwrite = true)
+                        tmpFile.delete()
+                    }
+                } catch (t: Throwable) {
+                    tmpFile.delete()
+                    throw t
                 }
                 Unit
             }
         }
+    }
+
+    suspend fun listVaultEntries(config: HfS3Config): Result<List<HfRemoteEntry>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanPrefix = config.prefix.trim().trim('/')
+                val primary = listWithPrefix(config, if (cleanPrefix.isEmpty()) null else "$cleanPrefix/")
+                val listed = if (primary.first.isEmpty() && cleanPrefix.isNotEmpty()) {
+                    listWithPrefix(config, null)
+                } else {
+                    primary
+                }
+                val blobs = listed.first
+                val thumbs = listed.second
+                blobs.entries.map { (dedupId, pair) ->
+                    HfRemoteEntry(
+                        dedupId = dedupId,
+                        blobSize = pair.first,
+                        lastModifiedMs = pair.second,
+                        hasThumb = thumbs.contains(dedupId)
+                    )
+                }
+            }
+        }
+
+    private fun listWithPrefix(
+        config: HfS3Config,
+        prefix: String?
+    ): Pair<Map<String, Pair<Long, Long>>, Set<String>> {
+        val blobs = mutableMapOf<String, Pair<Long, Long>>()
+        val thumbs = mutableSetOf<String>()
+        val blobRegex = Regex("""(?:^|/)blobs/([a-fA-F0-9]{16,128})\.mxd$""")
+        val thumbRegex = Regex("""(?:^|/)thumbs/([a-fA-F0-9]{16,128})\.thumb\.mxd$""")
+        val isoFormats = listOf(
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") },
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        )
+
+        var continuationToken: String? = null
+        do {
+            val urlBuilder = "${config.endpoint.trimEnd('/')}/${config.bucket}".toHttpUrl().newBuilder()
+                .addQueryParameter("list-type", "2")
+            if (!prefix.isNullOrEmpty()) {
+                urlBuilder.addQueryParameter("prefix", prefix)
+            }
+            if (!continuationToken.isNullOrEmpty()) {
+                urlBuilder.addQueryParameter("continuation-token", continuationToken)
+            }
+            val req = signRequest(
+                method = "GET",
+                urlString = urlBuilder.build().toString(),
+                config = config,
+                payloadSha256 = EMPTY_SHA256,
+                body = null
+            )
+            val xml = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error("HF S3 ListObjectsV2 failed: HTTP ${resp.code}")
+                }
+                resp.body?.string().orEmpty()
+            }
+
+            val factory = XmlPullParserFactory.newInstance()
+            val parser = factory.newPullParser()
+            parser.setInput(StringReader(xml))
+
+            var inContents = false
+            var currentTag = ""
+            var curKey = ""
+            var curSize = 0L
+            var curLastMod = ""
+            var isTruncated = false
+            var nextToken: String? = null
+
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                when (eventType) {
+                    XmlPullParser.START_TAG -> {
+                        currentTag = parser.name.orEmpty()
+                        if (currentTag == "Contents") {
+                            inContents = true
+                            curKey = ""
+                            curSize = 0L
+                            curLastMod = ""
+                        }
+                    }
+                    XmlPullParser.TEXT -> {
+                        val text = parser.text.orEmpty()
+                        if (inContents) {
+                            when (currentTag) {
+                                "Key" -> curKey += text
+                                "Size" -> curSize = text.trim().toLongOrNull() ?: curSize
+                                "LastModified" -> curLastMod += text
+                            }
+                        } else {
+                            when (currentTag) {
+                                "IsTruncated" -> isTruncated = text.trim().equals("true", ignoreCase = true)
+                                "NextContinuationToken" -> nextToken = (nextToken ?: "") + text
+                            }
+                        }
+                    }
+                    XmlPullParser.END_TAG -> {
+                        val tag = parser.name.orEmpty()
+                        if (tag == "Contents" && inContents) {
+                            inContents = false
+                            val bm = blobRegex.find(curKey)
+                            if (bm != null) {
+                                val id = bm.groupValues[1].lowercase()
+                                val ts = isoFormats.firstNotNullOfOrNull { fmt ->
+                                    runCatching { fmt.parse(curLastMod.trim())?.time }.getOrNull()
+                                } ?: System.currentTimeMillis()
+                                blobs[id] = curSize to ts
+                            } else {
+                                val tm = thumbRegex.find(curKey)
+                                if (tm != null) {
+                                    thumbs.add(tm.groupValues[1].lowercase())
+                                }
+                            }
+                        }
+                        currentTag = ""
+                    }
+                }
+                eventType = parser.next()
+            }
+
+            continuationToken = if (isTruncated && !nextToken.isNullOrBlank()) nextToken?.trim() else null
+        } while (continuationToken != null)
+
+        return blobs to thumbs
     }
 
     private fun signRequest(

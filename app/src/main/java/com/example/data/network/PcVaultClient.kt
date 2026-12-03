@@ -30,6 +30,31 @@ data class UploadStatusResponse(
     val completed: Boolean = false
 )
 
+@JsonClass(generateAdapter = true)
+data class CompanionTimelineItem(
+    val uuid: String,
+    val originalFilename: String,
+    val mimeType: String,
+    val captureTimestamp: Long,
+    val importedAt: Long,
+    val originalSizeBytes: Long,
+    val encryptedSizeBytes: Long,
+    val thumbSizeBytes: Long = 0L,
+    val dedupId: String,
+    val blobSha256: String = "",
+    val isVideo: Boolean = false,
+    val durationMs: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val pcSynced: Boolean = true,
+    val hfSynced: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionTimelineResponse(
+    val items: List<CompanionTimelineItem> = emptyList()
+)
+
 /**
  * Primary sync target client for Windows PC Vault (`D:\MAXXENDATA`) over LAN or Tailscale.
  * Supports:
@@ -49,6 +74,7 @@ class PcVaultClient {
     private val dedupReqAdapter = moshi.adapter(CheckDedupRequest::class.java)
     private val dedupRespAdapter = moshi.adapter(CheckDedupResponse::class.java)
     private val statusRespAdapter = moshi.adapter(UploadStatusResponse::class.java)
+    private val timelineRespAdapter = moshi.adapter(CompanionTimelineResponse::class.java)
 
     private val discoveryClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -235,12 +261,44 @@ class PcVaultClient {
                 if (!resp.isSuccessful) error("PC download HTTP ${resp.code}")
                 val body = resp.body ?: error("Empty body from PC")
                 destFile.parentFile?.mkdirs()
-                body.byteStream().use { input ->
-                    destFile.outputStream().use { output ->
-                        input.copyTo(output)
+                val tmpFile = File(destFile.parentFile, ".${destFile.name}.tmp.${System.nanoTime()}")
+                try {
+                    body.byteStream().use { input ->
+                        tmpFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
                     }
+                    if (!tmpFile.renameTo(destFile)) {
+                        tmpFile.copyTo(destFile, overwrite = true)
+                        tmpFile.delete()
+                    }
+                } catch (t: Throwable) {
+                    tmpFile.delete()
+                    throw t
                 }
                 Unit
+            }
+        }
+    }
+
+    suspend fun fetchCompanionTimeline(
+        baseUrl: String,
+        authToken: String
+    ): Result<List<CompanionTimelineItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/timeline"
+            val req = Request.Builder()
+                .url(url)
+                .get()
+                .withAuth(authToken)
+                .build()
+            transferClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error("PC timeline fetch failed: HTTP ${resp.code}")
+                }
+                val raw = resp.body?.string().orEmpty()
+                val parsed = if (raw.isNotBlank()) timelineRespAdapter.fromJson(raw) else null
+                parsed?.items ?: emptyList()
             }
         }
     }

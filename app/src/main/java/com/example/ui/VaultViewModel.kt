@@ -161,6 +161,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 if (prefs.watchedFolderUri.isNotBlank()) {
                     repo.mediaImporter.scanWatchedSafFolder()
                 }
+                viewModelScope.launch {
+                    val pulled = repo.syncRemoteTimelineToPhone().getOrDefault(0)
+                    if (pulled > 0) {
+                        refreshStorageAndFreeUp()
+                        _statusBanner.value = "Loaded $pulled item(s) onto timeline"
+                    }
+                }
             } else {
                 _lockError.value = res.exceptionOrNull()?.message ?: "Unlock failed"
             }
@@ -284,6 +291,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun syncRemoteTimeline() {
+        viewModelScope.launch {
+            val res = repo.syncRemoteTimelineToPhone()
+            refreshStorageAndFreeUp()
+            _statusBanner.value = res.fold(
+                onSuccess = { count ->
+                    if (count > 0) "Pulled $count photo(s)/video(s) onto phone timeline"
+                    else "Timeline is already up to date"
+                },
+                onFailure = { "Pull failed: ${it.message}" }
+            )
+        }
+    }
+
     fun restoreFromGithubLedger() {
         viewModelScope.launch {
             val res = repo.restoreFromGithubLedger()
@@ -338,6 +359,15 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         refreshSettingsAndStorage()
         return if (res.isSuccess) {
             _statusBanner.value = "Paired PC Vault, Salt & HF Bucket credentials"
+            if (repo.sessionManager.isUnlocked.value) {
+                viewModelScope.launch {
+                    val pulled = repo.syncRemoteTimelineToPhone().getOrDefault(0)
+                    if (pulled > 0) {
+                        refreshStorageAndFreeUp()
+                        _statusBanner.value = "Paired & pulled $pulled item(s) from vault"
+                    }
+                }
+            }
             true
         } else {
             _statusBanner.value = "Invalid pairing QR/JSON: ${res.exceptionOrNull()?.message}"
