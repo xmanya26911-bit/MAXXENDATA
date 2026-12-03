@@ -10,6 +10,7 @@ on:
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - 'gradle.properties'
+      - '.github/workflows/build-ota-release.yml'
   workflow_dispatch:
     inputs:
       release_notes:
@@ -36,6 +37,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure Version Env
+        run: |
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          echo "APP_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+
       - name: Decode Release Keystore
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -44,15 +52,23 @@ jobs:
             echo "Missing SIGNING_KEYSTORE_BASE64 secret. Add SIGNING_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in GitHub Repo Settings -> Secrets."
             exit 1
           fi
-          echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+          python3 - <<'PY'
+          import base64, os, re
+          raw = os.environ["SIGNING_KEYSTORE_BASE64"].strip()
+          if raw.startswith("SIGNING_KEYSTORE_BASE64="):
+              raw = raw.split("=", 1)[1].strip()
+          raw = re.sub(r"\s+", "", raw)
+          data = base64.b64decode(raw)
+          with open("my-upload-key.jks", "wb") as f:
+              f.write(data)
+          print(f"Decoded keystore: {len(data)} bytes")
+          PY
 
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          APP_VERSION_CODE: ${{ 100 + github.run_number }}
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
@@ -60,8 +76,6 @@ jobs:
       - name: Package APK & OTA Metadata
         id: meta
         env:
-          APP_VERSION_CODE: ${{ 100 + github.run_number }}
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
           INPUT_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
@@ -100,5 +114,5 @@ jobs:
           body: |
             Automated OTA build from `${{ github.sha }}`.
           files: |
-            ota_out/MAXXENDATA-v1.0.${{ github.run_number }}.apk
+            ota_out/MAXXENDATA-v${{ env.APP_VERSION_NAME }}.apk
             ota_out/release-meta.json
