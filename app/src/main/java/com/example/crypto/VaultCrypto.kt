@@ -15,6 +15,7 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
@@ -51,6 +52,12 @@ data class KdfParams(
 data class EncryptedFileResult(
     val encryptedSizeBytes: Long,
     val blobSha256: String
+)
+
+data class SniffedMediaInfo(
+    val mimeType: String,
+    val ext: String,
+    val isVideo: Boolean
 )
 
 /**
@@ -370,5 +377,127 @@ object VaultCrypto {
             byteBuffer.array().fill(0)
         }
         return bytes
+    }
+
+    /**
+     * Identifies photo/video container format from decrypted plaintext magic bytes, matching PC crypto.ts.
+     */
+    fun sniffMediaHeader(headerBytes: ByteArray): SniffedMediaInfo {
+        if (headerBytes.size >= 3 &&
+            (headerBytes[0].toInt() and 0xFF) == 0xFF &&
+            (headerBytes[1].toInt() and 0xFF) == 0xD8 &&
+            (headerBytes[2].toInt() and 0xFF) == 0xFF
+        ) {
+            return SniffedMediaInfo("image/jpeg", "jpg", false)
+        }
+        if (headerBytes.size >= 8 &&
+            (headerBytes[0].toInt() and 0xFF) == 0x89 &&
+            (headerBytes[1].toInt() and 0xFF) == 0x50 &&
+            (headerBytes[2].toInt() and 0xFF) == 0x4E &&
+            (headerBytes[3].toInt() and 0xFF) == 0x47
+        ) {
+            return SniffedMediaInfo("image/png", "png", false)
+        }
+        if (headerBytes.size >= 6) {
+            val head6 = String(headerBytes, 0, 6, StandardCharsets.US_ASCII)
+            if (head6 == "GIF87a" || head6 == "GIF89a") {
+                return SniffedMediaInfo("image/gif", "gif", false)
+            }
+        }
+        if (headerBytes.size >= 12 &&
+            String(headerBytes, 0, 4, StandardCharsets.US_ASCII) == "RIFF" &&
+            String(headerBytes, 8, 4, StandardCharsets.US_ASCII) == "WEBP"
+        ) {
+            return SniffedMediaInfo("image/webp", "webp", false)
+        }
+        if (headerBytes.size >= 12 &&
+            String(headerBytes, 4, 4, StandardCharsets.US_ASCII) == "ftyp"
+        ) {
+            val brandWindow = String(
+                headerBytes,
+                8,
+                minOf(headerBytes.size, 32) - 8,
+                StandardCharsets.US_ASCII
+            )
+            if (Regex("(heic|heix|hevc|hevx|mif1|msf1)", RegexOption.IGNORE_CASE).containsMatchIn(brandWindow)) {
+                return SniffedMediaInfo("image/heic", "heic", false)
+            }
+            if (Regex("avif", RegexOption.IGNORE_CASE).containsMatchIn(brandWindow)) {
+                return SniffedMediaInfo("image/avif", "avif", false)
+            }
+            if (Regex("qt\\s\\s", RegexOption.IGNORE_CASE).containsMatchIn(brandWindow)) {
+                return SniffedMediaInfo("video/quicktime", "mov", true)
+            }
+            return SniffedMediaInfo("video/mp4", "mp4", true)
+        }
+        if (headerBytes.size >= 4 &&
+            (headerBytes[0].toInt() and 0xFF) == 0x1A &&
+            (headerBytes[1].toInt() and 0xFF) == 0x45 &&
+            (headerBytes[2].toInt() and 0xFF) == 0xDF &&
+            (headerBytes[3].toInt() and 0xFF) == 0xA3
+        ) {
+            return SniffedMediaInfo("video/webm", "webm", true)
+        }
+        return SniffedMediaInfo("application/octet-stream", "bin", false)
+    }
+
+    fun sniffDecryptedFileHeader(file: File): SniffedMediaInfo {
+        if (!file.exists() || file.length() == 0L) {
+            return SniffedMediaInfo("application/octet-stream", "bin", false)
+        }
+        val buf = ByteArray(minOf(64L, file.length()).toInt())
+        FileInputStream(file).use { fis ->
+            var read = 0
+            while (read < buf.size) {
+                val r = fis.read(buf, read, buf.size - read)
+                if (r == -1) break
+                read += r
+            }
+        }
+        return sniffMediaHeader(buf)
+    }
+
+    /**
+     * Decrypts the first up to 64 plaintext bytes of an MXD1 stream using AES-CTR (J0+1 = IV || 0x00000002)
+     * so remote blobs can be accurately classified as MP4/MOV/WEBM/JPEG/PNG from a 96-byte HTTP Range peek
+     * without downloading full video files. Full download still verifies the GCM auth tag via decryptMxdFileToFile.
+     */
+    fun peekMxdHeaderFromBytes(mxdPrefixBytes: ByteArray, masterKey: ByteArray): SniffedMediaInfo {
+        require(masterKey.size == 32) { "Master key must be 256-bit" }
+        if (mxdPrefixBytes.size <= TOTAL_HEADER_LEN) {
+            return SniffedMediaInfo("application/octet-stream", "bin", false)
+        }
+        for (i in 0 until HEADER_MAGIC_LEN) {
+            if (mxdPrefixBytes[i] != MAGIC_HEADER[i]) {
+                return SniffedMediaInfo("application/octet-stream", "bin", false)
+            }
+        }
+        val iv = mxdPrefixBytes.copyOfRange(HEADER_MAGIC_LEN, HEADER_MAGIC_LEN + IV_LEN)
+        val counterBlock = ByteArray(16)
+        System.arraycopy(iv, 0, counterBlock, 0, IV_LEN)
+        counterBlock[15] = 2
+
+        val cipherLen = minOf(64, mxdPrefixBytes.size - TOTAL_HEADER_LEN)
+        val ctrCipher = Cipher.getInstance("AES/CTR/NoPadding")
+        ctrCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(masterKey, "AES"), IvParameterSpec(counterBlock))
+        val plainPrefix = ctrCipher.doFinal(mxdPrefixBytes, TOTAL_HEADER_LEN, cipherLen)
+        return sniffMediaHeader(plainPrefix)
+    }
+
+    fun sniffMxdFileHeader(mxdFile: File, masterKey: ByteArray): SniffedMediaInfo {
+        if (!mxdFile.exists() || mxdFile.length() <= TOTAL_HEADER_LEN) {
+            return SniffedMediaInfo("application/octet-stream", "bin", false)
+        }
+        val len = minOf(96L, mxdFile.length()).toInt()
+        val buf = ByteArray(len)
+        FileInputStream(mxdFile).use { fis ->
+            var read = 0
+            while (read < len) {
+                val r = fis.read(buf, read, len - read)
+                if (r == -1) break
+                read += r
+            }
+        }
+        return peekMxdHeaderFromBytes(buf, masterKey)
     }
 }

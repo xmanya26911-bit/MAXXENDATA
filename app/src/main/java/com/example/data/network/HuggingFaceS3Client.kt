@@ -186,6 +186,45 @@ class HuggingFaceS3Client {
         }
     }
 
+    /**
+     * Fetches only the first `maxBytes` (default 96 = 32-byte MXD1 header + 64-byte encrypted container magic)
+     * via HTTP Range so newly paired phones identify MP4 videos without downloading multi-GB blobs.
+     */
+    suspend fun peekObjectPrefix(
+        config: HfS3Config,
+        objectKey: String,
+        maxBytes: Int = 96
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            val limit = maxBytes.coerceIn(48, 256)
+            val url = "${config.endpoint.trimEnd('/')}/${config.bucket}/$objectKey"
+            val signed = signRequest(
+                method = "GET",
+                urlString = url,
+                config = config,
+                payloadSha256 = EMPTY_SHA256,
+                body = null
+            )
+            val rangeReq = signed.newBuilder()
+                .header("Range", "bytes=0-${limit - 1}")
+                .build()
+            client.newCall(rangeReq).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) {
+                    error("HF S3 Range GET HTTP ${resp.code}")
+                }
+                val stream = resp.body?.byteStream() ?: error("Empty HF S3 peek body")
+                val out = ByteArray(limit)
+                var total = 0
+                while (total < limit) {
+                    val r = stream.read(out, total, limit - total)
+                    if (r == -1) break
+                    total += r
+                }
+                if (total == limit) out else out.copyOf(total)
+            }
+        }
+    }
+
     suspend fun listVaultEntries(config: HfS3Config): Result<List<HfRemoteEntry>> =
         withContext(Dispatchers.IO) {
             runCatching {

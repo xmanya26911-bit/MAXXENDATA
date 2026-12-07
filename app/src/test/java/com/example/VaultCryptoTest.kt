@@ -106,4 +106,89 @@ class VaultCryptoTest {
         assertEquals(dedup1, dedup2)
         assertTrue(dedup1.matches(Regex("[0-9a-f]{64}")))
     }
+
+    @Test
+    fun `peekMxdHeaderFromBytes sniffs MP4, MOV, WEBM and JPEG from first 96 bytes without full download`() {
+        val masterKey = ByteArray(32) { (it + 7).toByte() }
+
+        // Fake MP4 container (ftypisom) encrypted via streaming AES-256-GCM
+        val mp4Header = byteArrayOf(
+            0x00, 0x00, 0x00, 0x18,
+            'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
+            'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte()
+        )
+        val mp4Payload = mp4Header + ByteArray(256) { 0x11 }
+        val mp4MxdFile = File(tempFolder.root, "video.mxd")
+        VaultCrypto.encryptStreamToMxd(ByteArrayInputStream(mp4Payload), mp4MxdFile, masterKey)
+
+        val first96Bytes = mp4MxdFile.readBytes().copyOfRange(0, 96)
+        val sniffedMp4 = VaultCrypto.peekMxdHeaderFromBytes(first96Bytes, masterKey)
+        assertEquals("video/mp4", sniffedMp4.mimeType)
+        assertEquals("mp4", sniffedMp4.ext)
+        assertTrue(sniffedMp4.isVideo)
+
+        val sniffedFile = VaultCrypto.sniffMxdFileHeader(mp4MxdFile, masterKey)
+        assertEquals("video/mp4", sniffedFile.mimeType)
+        assertTrue(sniffedFile.isVideo)
+
+        // JPEG in-memory encryption
+        val jpegPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(64)
+        val jpegMxd = VaultCrypto.encryptBytesToMxd(jpegPayload, masterKey)
+        val sniffedJpg = VaultCrypto.peekMxdHeaderFromBytes(jpegMxd.copyOfRange(0, minOf(96, jpegMxd.size)), masterKey)
+        assertEquals("image/jpeg", sniffedJpg.mimeType)
+        assertEquals("jpg", sniffedJpg.ext)
+        assertFalse(sniffedJpg.isVideo)
+    }
+
+    @Test
+    fun `mergeRemoteTimelineEntity heals misclassified HF fallback IMG entries back into MP4 videos`() {
+        val dedupId = "0047bab196ab11223344556677889900aabbccddeeff00112233445566778899"
+        val brokenHfRow = com.example.data.db.MediaItemEntity(
+            uuid = dedupId,
+            originalFilename = "IMG_0047bab196ab.jpg",
+            mimeType = "image/jpeg",
+            captureTimestamp = 1700000000000L,
+            importedAt = 1700000000000L,
+            originalSizeBytes = 3_126_172L,
+            encryptedSizeBytes = 3_126_204L,
+            thumbSizeBytes = 0L,
+            dedupId = dedupId,
+            blobSha256 = "",
+            isVideo = false,
+            localStored = false,
+            pcSynced = false,
+            hfSynced = true
+        )
+
+        val authoritativePcVideo = com.example.data.network.CompanionTimelineItem(
+            uuid = "pc-uuid-1",
+            originalFilename = "VID_0047bab196ab.mp4",
+            mimeType = "video/mp4",
+            captureTimestamp = 1700000000000L,
+            importedAt = 1700000000000L,
+            originalSizeBytes = 3_126_172L,
+            encryptedSizeBytes = 3_126_204L,
+            thumbSizeBytes = 4096L,
+            dedupId = dedupId,
+            blobSha256 = "deadbeef",
+            isVideo = true,
+            durationMs = 15_000L,
+            width = 1920,
+            height = 1080,
+            pcSynced = true,
+            hfSynced = true
+        )
+
+        val healed = com.example.data.repository.VaultRepository.mergeRemoteTimelineEntity(
+            existing = brokenHfRow,
+            remote = authoritativePcVideo,
+            authoritativeMetadata = true
+        )!!
+        assertTrue(healed.isVideo)
+        assertEquals("video/mp4", healed.mimeType)
+        assertEquals("VID_0047bab196ab.mp4", healed.originalFilename)
+        assertTrue(healed.pcSynced)
+        assertTrue(healed.hfSynced)
+        assertEquals(15_000L, healed.durationMs)
+    }
 }

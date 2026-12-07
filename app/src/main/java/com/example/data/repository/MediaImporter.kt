@@ -46,11 +46,6 @@ class MediaImporter(
 
         try {
             val resolver = context.contentResolver
-            val resolvedMime = mimeTypeOverride
-                ?: resolver.getType(uri)
-                ?: "application/octet-stream"
-            val isVideo = resolvedMime.startsWith("video/")
-
             var displayName = filenameOverride
             var sizeBytes = 0L
             resolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -66,7 +61,25 @@ class MediaImporter(
                 }
             }
 
-            val finalName = displayName?.takeIf { it.isNotBlank() }
+            var resolvedMime = (mimeTypeOverride ?: resolver.getType(uri)).orEmpty()
+            val nameExt = displayName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+            if (resolvedMime.isBlank() || resolvedMime == "application/octet-stream") {
+                resolvedMime = when (nameExt) {
+                    "mp4", "m4v" -> "video/mp4"
+                    "mov" -> "video/quicktime"
+                    "webm" -> "video/webm"
+                    "mkv" -> "video/x-matroska"
+                    "3gp" -> "video/3gpp"
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "png" -> "image/png"
+                    "webp" -> "image/webp"
+                    "heic", "heif" -> "image/heic"
+                    else -> "application/octet-stream"
+                }
+            }
+            var isVideo = resolvedMime.startsWith("video/")
+
+            var finalName = displayName?.takeIf { it.isNotBlank() }
                 ?: "media_${System.currentTimeMillis()}.${if (isVideo) "mp4" else "jpg"}"
 
             val captureTimestamp = captureTimestampOverride ?: queryCaptureTimestamp(uri) ?: System.currentTimeMillis()
@@ -90,6 +103,18 @@ class MediaImporter(
             val encResult = resolver.openInputStream(uri)?.use { stream ->
                 VaultCrypto.encryptStreamToMxd(stream, blobFile, masterKey)
             } ?: return@withContext ImportResult.Failed("Failed to read source bytes")
+
+            // Sniff actual MXD1 header if MIME was unknown/generic so videos never enter DB as images
+            if (resolvedMime == "application/octet-stream" || !resolvedMime.startsWith("image/") && !resolvedMime.startsWith("video/")) {
+                val sniffed = VaultCrypto.sniffMxdFileHeader(blobFile, masterKey)
+                if (sniffed.mimeType != "application/octet-stream") {
+                    resolvedMime = sniffed.mimeType
+                    isVideo = sniffed.isVideo
+                    if (!finalName.contains('.')) {
+                        finalName = "$finalName.${sniffed.ext}"
+                    }
+                }
+            }
 
             if (sizeBytes <= 0L) {
                 sizeBytes = encResult.encryptedSizeBytes

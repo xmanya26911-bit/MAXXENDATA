@@ -30,12 +30,17 @@ import com.example.storage.VaultCustomizationConfig
 import com.example.storage.VaultSettingsSnapshot
 import com.example.storage.VaultStorageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -451,6 +456,59 @@ class VaultRepository(
         }
     }
 
+    private data class RemoteSyncCandidate(
+        val item: com.example.data.network.CompanionTimelineItem,
+        val authoritativeMetadata: Boolean
+    )
+
+    private fun isGenericPlaceholderFilename(name: String): Boolean =
+        Regex("^(IMG|VID)_[0-9a-f]{12}\\..+$", RegexOption.IGNORE_CASE).matches(name.trim())
+
+    private fun sniffedExtensionForMime(mimeType: String, isVideo: Boolean): String = when (mimeType.lowercase()) {
+        "video/mp4" -> "mp4"
+        "video/quicktime" -> "mov"
+        "video/webm" -> "webm"
+        "video/x-matroska" -> "mkv"
+        "video/3gpp" -> "3gp"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        "image/heic", "image/heif" -> "heic"
+        "image/avif" -> "avif"
+        "image/jpeg" -> "jpg"
+        else -> if (isVideo) "mp4" else "jpg"
+    }
+
+    private suspend fun repairItemTypeIfNeeded(
+        item: MediaItemEntity,
+        sniffed: com.example.crypto.SniffedMediaInfo
+    ): MediaItemEntity {
+        if (sniffed.mimeType == "application/octet-stream") return item
+        val needsTypeFix = item.isVideo != sniffed.isVideo ||
+            item.mimeType == "application/octet-stream" ||
+            (sniffed.isVideo && !item.mimeType.startsWith("video/"))
+        if (!needsTypeFix) return item
+
+        val nextName = if (isGenericPlaceholderFilename(item.originalFilename) || sniffed.isVideo != item.isVideo) {
+            val base = item.originalFilename.substringBeforeLast('.')
+            if (isGenericPlaceholderFilename(item.originalFilename)) {
+                "${if (sniffed.isVideo) "VID" else "IMG"}_${item.dedupId.take(12)}.${sniffed.ext}"
+            } else {
+                "$base.${sniffed.ext}"
+            }
+        } else {
+            item.originalFilename
+        }
+
+        val repaired = item.copy(
+            isVideo = sniffed.isVideo,
+            mimeType = sniffed.mimeType,
+            originalFilename = nextName
+        )
+        vaultDao.upsertMedia(repaired)
+        return repaired
+    }
+
     private suspend fun syncRemoteTimelineToPhoneInternal(): Result<Int> {
         return runCatching {
             val settings = prefs.snapshot()
@@ -462,9 +520,11 @@ class VaultRepository(
                 null
             }
 
-            val remoteList = if (!pcItems.isNullOrEmpty()) {
+            val existingByDedup = vaultDao.getAllMediaOnce().associateBy { it.dedupId.lowercase() }
+
+            val remoteList: List<RemoteSyncCandidate> = if (!pcItems.isNullOrEmpty()) {
                 sourceLabel = "PC D:\\"
-                pcItems
+                pcItems.map { RemoteSyncCandidate(item = it, authoritativeMetadata = true) }
             } else if (settings.isHfConfigured) {
                 sourceLabel = "HF Bucket"
                 val hfCfg = HfS3Config(
@@ -475,25 +535,65 @@ class VaultRepository(
                     accessKey = settings.hfAccessKey,
                     secretKey = settings.hfSecretKey
                 )
-                hfClient.listVaultEntries(hfCfg).getOrThrow().map { entry ->
-                    com.example.data.network.CompanionTimelineItem(
-                        uuid = entry.dedupId,
-                        originalFilename = "IMG_${entry.dedupId.take(12)}.jpg",
-                        mimeType = "image/jpeg",
-                        captureTimestamp = entry.lastModifiedMs,
-                        importedAt = entry.lastModifiedMs,
-                        originalSizeBytes = (entry.blobSize - 32L).coerceAtLeast(0L),
-                        encryptedSizeBytes = entry.blobSize,
-                        thumbSizeBytes = 0L,
-                        dedupId = entry.dedupId,
-                        blobSha256 = "",
-                        isVideo = false,
-                        durationMs = 0L,
-                        width = 0,
-                        height = 0,
-                        pcSynced = false,
-                        hfSynced = true
-                    )
+                val hfEntries = hfClient.listVaultEntries(hfCfg).getOrThrow()
+                val masterKey = sessionManager.getMasterKeyCopy()
+                try {
+                    val peekSemaphore = Semaphore(10)
+                    coroutineScope {
+                        hfEntries.map { entry ->
+                            async {
+                                val key = entry.dedupId.trim().lowercase()
+                                val existing = existingByDedup[key]
+                                val needsPeek = existing == null ||
+                                    (!existing.isVideo && isGenericPlaceholderFilename(existing.originalFilename)) ||
+                                    existing.mimeType == "application/octet-stream"
+
+                                var sniffed: com.example.crypto.SniffedMediaInfo? = null
+                                if (needsPeek && masterKey != null) {
+                                    peekSemaphore.withPermit {
+                                        val prefixBytes = hfClient
+                                            .peekObjectPrefix(hfCfg, hfCfg.blobKey(entry.dedupId), 96)
+                                            .getOrNull()
+                                        if (prefixBytes != null) {
+                                            val candidate = VaultCrypto.peekMxdHeaderFromBytes(prefixBytes, masterKey)
+                                            if (candidate.mimeType != "application/octet-stream") {
+                                                sniffed = candidate
+                                            }
+                                        }
+                                    }
+                                }
+
+                                val isVideo = sniffed?.isVideo ?: existing?.isVideo ?: false
+                                val ext = sniffed?.ext ?: if (isVideo) "mp4" else "jpg"
+                                val mimeType = sniffed?.mimeType ?: if (isVideo) "video/mp4" else "image/jpeg"
+                                val prefixTag = if (isVideo) "VID" else "IMG"
+
+                                RemoteSyncCandidate(
+                                    item = com.example.data.network.CompanionTimelineItem(
+                                        uuid = entry.dedupId,
+                                        originalFilename = "${prefixTag}_${entry.dedupId.take(12)}.$ext",
+                                        mimeType = mimeType,
+                                        captureTimestamp = entry.lastModifiedMs,
+                                        importedAt = entry.lastModifiedMs,
+                                        originalSizeBytes = (entry.blobSize - 32L).coerceAtLeast(0L),
+                                        encryptedSizeBytes = entry.blobSize,
+                                        thumbSizeBytes = 0L,
+                                        dedupId = entry.dedupId,
+                                        blobSha256 = "",
+                                        isVideo = isVideo,
+                                        durationMs = 0L,
+                                        width = 0,
+                                        height = 0,
+                                        pcSynced = false,
+                                        hfSynced = true
+                                    ),
+                                    authoritativeMetadata = sniffed != null
+                                )
+                            }
+                        }.awaitAll()
+                    }
+                } finally {
+                    VaultCrypto.secureZero(masterKey)
                 }
             } else {
                 emptyList()
@@ -501,24 +601,22 @@ class VaultRepository(
 
             if (remoteList.isEmpty()) return@runCatching 0
 
-            val existingByDedup = vaultDao.getAllMediaOnce().associateBy { it.dedupId.lowercase() }
             val toUpsert = mutableListOf<MediaItemEntity>()
             var addedCount = 0
+            var repairedCount = 0
 
-            for (remote in remoteList) {
+            for (candidate in remoteList) {
+                val remote = candidate.item
                 val key = remote.dedupId.trim().lowercase()
                 if (key.isEmpty()) continue
                 val existing = existingByDedup[key]
                 if (existing != null) {
-                    val nextPc = existing.pcSynced || remote.pcSynced
-                    val nextHf = existing.hfSynced || remote.hfSynced
-                    if (nextPc != existing.pcSynced || nextHf != existing.hfSynced) {
-                        toUpsert.add(
-                            existing.copy(
-                                pcSynced = nextPc,
-                                hfSynced = nextHf
-                            )
-                        )
+                    val merged = mergeRemoteTimelineEntity(existing, remote, candidate.authoritativeMetadata)
+                    if (merged != null) {
+                        if (merged.isVideo != existing.isVideo || merged.mimeType != existing.mimeType) {
+                            repairedCount++
+                        }
+                        toUpsert.add(merged)
                     }
                 } else {
                     val localExists = storageManager.blobFile(remote.uuid).exists()
@@ -552,16 +650,20 @@ class VaultRepository(
 
             if (toUpsert.isNotEmpty()) {
                 vaultDao.upsertAll(toUpsert)
-                if (addedCount > 0) {
+                if (addedCount > 0 || repairedCount > 0) {
                     vaultDao.insertLog(
                         SyncLogEntity(
                             target = if (sourceLabel == "HF Bucket") "HF" else "PC",
-                            message = "Indexed $addedCount existing item(s) onto phone timeline from $sourceLabel"
+                            message = buildString {
+                                if (addedCount > 0) append("Indexed $addedCount existing item(s) onto phone timeline from $sourceLabel")
+                                if (addedCount > 0 && repairedCount > 0) append(" • ")
+                                if (repairedCount > 0) append("Repaired media type for $repairedCount item(s)")
+                            }
                         )
                     )
                 }
             }
-            addedCount
+            addedCount + repairedCount
         }
     }
 
@@ -613,39 +715,51 @@ class VaultRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val blobFile = storageManager.blobFile(item.uuid)
-                if (blobFile.exists()) return@runCatching blobFile
+                if (!blobFile.exists()) {
+                    val settings = prefs.snapshot()
+                    var downloaded = false
+                    if (item.pcSynced && settings.isPcConfigured) {
+                        if (pcClient.downloadObject(
+                                settings.pcServerUrl,
+                                settings.pcAuthToken,
+                                "api/blobs/${item.dedupId}",
+                                blobFile
+                            ).isSuccess
+                        ) {
+                            downloaded = true
+                        }
+                    }
+                    if (!downloaded && item.hfSynced && settings.isHfConfigured) {
+                        val hfCfg = HfS3Config(
+                            endpoint = settings.hfEndpoint,
+                            bucket = settings.hfBucket,
+                            prefix = settings.hfPrefix,
+                            region = settings.hfRegion,
+                            accessKey = settings.hfAccessKey,
+                            secretKey = settings.hfSecretKey
+                        )
+                        if (hfClient.getObjectToFile(hfCfg, hfCfg.blobKey(item.dedupId), blobFile).isSuccess) {
+                            downloaded = true
+                        }
+                    }
+                    check(downloaded && blobFile.exists()) {
+                        "Blob unavailable locally and remote download failed"
+                    }
+                    val sha = VaultCrypto.computeStreamingSha256(blobFile)
+                    vaultDao.markLocalRestored(item.uuid, blobFile.length(), sha)
+                }
 
-                val settings = prefs.snapshot()
-                var downloaded = false
-                if (item.pcSynced && settings.isPcConfigured) {
-                    if (pcClient.downloadObject(
-                            settings.pcServerUrl,
-                            settings.pcAuthToken,
-                            "api/blobs/${item.dedupId}",
-                            blobFile
-                        ).isSuccess
-                    ) {
-                        downloaded = true
+                // Auto-heal misclassified container types once the encrypted MXD1 file is on disk
+                val masterKey = sessionManager.getMasterKeyCopy()
+                if (masterKey != null) {
+                    try {
+                        val sniffed = VaultCrypto.sniffMxdFileHeader(blobFile, masterKey)
+                        val latest = vaultDao.getByUuid(item.uuid) ?: item
+                        repairItemTypeIfNeeded(latest, sniffed)
+                    } finally {
+                        VaultCrypto.secureZero(masterKey)
                     }
                 }
-                if (!downloaded && item.hfSynced && settings.isHfConfigured) {
-                    val hfCfg = HfS3Config(
-                        endpoint = settings.hfEndpoint,
-                        bucket = settings.hfBucket,
-                        prefix = settings.hfPrefix,
-                        region = settings.hfRegion,
-                        accessKey = settings.hfAccessKey,
-                        secretKey = settings.hfSecretKey
-                    )
-                    if (hfClient.getObjectToFile(hfCfg, hfCfg.blobKey(item.dedupId), blobFile).isSuccess) {
-                        downloaded = true
-                    }
-                }
-                check(downloaded && blobFile.exists()) {
-                    "Blob unavailable locally and remote download failed"
-                }
-                val sha = VaultCrypto.computeStreamingSha256(blobFile)
-                vaultDao.markLocalRestored(item.uuid, blobFile.length(), sha)
                 blobFile
             }
         }
@@ -658,6 +772,13 @@ class VaultRepository(
             try {
                 val blobFile = ensureBlobAvailableLocally(item).getOrThrow()
                 VaultCrypto.decryptMxdFileToFile(blobFile, tempFile, masterKey)
+
+                val sniffed = VaultCrypto.sniffDecryptedFileHeader(tempFile)
+                if (sniffed.isVideo) {
+                    val latest = vaultDao.getByUuid(item.uuid) ?: item
+                    repairItemTypeIfNeeded(latest, sniffed)
+                    return@withContext Result.failure(IllegalStateException("Detected video stream — switching to video player…"))
+                }
 
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
@@ -681,8 +802,12 @@ class VaultRepository(
         withContext(Dispatchers.IO) {
             val masterKey = sessionManager.getMasterKeyCopy()
                 ?: return@withContext Result.failure(IllegalStateException("Vault locked"))
-            val ext = item.originalFilename.substringAfterLast('.', "mp4")
-                .takeIf { it.length in 2..5 } ?: "mp4"
+            val rawExt = item.originalFilename.substringAfterLast('.', "").lowercase()
+            val ext = if (rawExt in setOf("mp4", "m4v", "mov", "webm", "mkv", "3gp")) {
+                rawExt
+            } else {
+                sniffedExtensionForMime(item.mimeType, isVideo = true)
+            }
             val tempFile = storageManager.stagingFile("stream_${item.uuid}.$ext")
             try {
                 val blobFile = ensureBlobAvailableLocally(item).getOrThrow()
@@ -843,5 +968,91 @@ class VaultRepository(
         prefs.argon2MemoryKiB = params.argon2MemoryKiB
         prefs.argon2Iterations = params.argon2Iterations
         prefs.argon2Parallelism = params.argon2Parallelism
+    }
+
+    companion object {
+        private val GENERIC_PLACEHOLDER_REGEX = Regex("^(IMG|VID)_[0-9a-f]{12}\\..+$", RegexOption.IGNORE_CASE)
+
+        internal fun isGenericPlaceholderName(name: String): Boolean =
+            GENERIC_PLACEHOLDER_REGEX.matches(name.trim())
+
+        internal fun mergeRemoteTimelineEntity(
+            existing: MediaItemEntity,
+            remote: com.example.data.network.CompanionTimelineItem,
+            authoritativeMetadata: Boolean
+        ): MediaItemEntity? {
+            val nextPc = existing.pcSynced || remote.pcSynced
+            val nextHf = existing.hfSynced || remote.hfSynced
+
+            val remoteHasBetterType = authoritativeMetadata && (
+                existing.isVideo != remote.isVideo ||
+                    (existing.mimeType == "image/jpeg" && remote.mimeType != "image/jpeg") ||
+                    existing.mimeType == "application/octet-stream"
+                )
+            val remoteHasBetterName = authoritativeMetadata &&
+                !isGenericPlaceholderName(remote.originalFilename) &&
+                isGenericPlaceholderName(existing.originalFilename)
+            val filenameFixedForType = authoritativeMetadata &&
+                existing.isVideo != remote.isVideo &&
+                isGenericPlaceholderName(existing.originalFilename)
+
+            val nextIsVideo = if (remoteHasBetterType) remote.isVideo else existing.isVideo
+            val nextMime = if (remoteHasBetterType) remote.mimeType else existing.mimeType
+            val nextFilename = when {
+                remoteHasBetterName || filenameFixedForType -> remote.originalFilename
+                remoteHasBetterType && isGenericPlaceholderName(existing.originalFilename) -> remote.originalFilename
+                else -> existing.originalFilename
+            }
+            val nextBlobSha = if (existing.blobSha256.isBlank() && remote.blobSha256.isNotBlank()) {
+                remote.blobSha256
+            } else {
+                existing.blobSha256
+            }
+            val nextOrigSize = if (existing.originalSizeBytes <= 0L && remote.originalSizeBytes > 0L) {
+                remote.originalSizeBytes
+            } else {
+                existing.originalSizeBytes
+            }
+            val nextEncSize = if (existing.encryptedSizeBytes <= 0L && remote.encryptedSizeBytes > 0L) {
+                remote.encryptedSizeBytes
+            } else {
+                existing.encryptedSizeBytes
+            }
+            val nextDuration = if (existing.durationMs == 0L && remote.durationMs > 0L) {
+                remote.durationMs
+            } else {
+                existing.durationMs
+            }
+            val nextWidth = if (existing.width == 0 && remote.width > 0) remote.width else existing.width
+            val nextHeight = if (existing.height == 0 && remote.height > 0) remote.height else existing.height
+
+            val changed = nextPc != existing.pcSynced ||
+                nextHf != existing.hfSynced ||
+                nextIsVideo != existing.isVideo ||
+                nextMime != existing.mimeType ||
+                nextFilename != existing.originalFilename ||
+                nextBlobSha != existing.blobSha256 ||
+                nextOrigSize != existing.originalSizeBytes ||
+                nextEncSize != existing.encryptedSizeBytes ||
+                nextDuration != existing.durationMs ||
+                nextWidth != existing.width ||
+                nextHeight != existing.height
+
+            if (!changed) return null
+
+            return existing.copy(
+                originalFilename = nextFilename,
+                mimeType = nextMime,
+                isVideo = nextIsVideo,
+                originalSizeBytes = nextOrigSize,
+                encryptedSizeBytes = nextEncSize,
+                blobSha256 = nextBlobSha,
+                durationMs = nextDuration,
+                width = nextWidth,
+                height = nextHeight,
+                pcSynced = nextPc,
+                hfSynced = nextHf
+            )
+        }
     }
 }
