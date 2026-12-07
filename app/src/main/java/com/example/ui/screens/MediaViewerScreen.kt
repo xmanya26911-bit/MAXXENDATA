@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Info
@@ -88,6 +89,7 @@ fun MediaViewerScreen(
 
     val item by viewModel.repo.observeMedia(uuid).collectAsStateWithLifecycle(initialValue = null)
     val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
+    val isAiIndexing by viewModel.isAiIndexing.collectAsStateWithLifecycle()
     var showMetadataSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -130,6 +132,17 @@ fun MediaViewerScreen(
                         }
                     }
                     if (item != null) {
+                        IconButton(
+                            enabled = !isAiIndexing,
+                            onClick = { viewModel.indexSingleItem(item!!.uuid) },
+                            modifier = Modifier.testTag("viewer_ai_tag_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "Index with Nemotron AI",
+                                tint = ElectricCyan
+                            )
+                        }
                         IconButton(
                             enabled = !isDeleting,
                             onClick = { showDeleteConfirm = true },
@@ -216,6 +229,33 @@ fun MediaViewerScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        if (media.placeName.isNotBlank() || media.cameraModel.isNotBlank()) {
+                            Text(
+                                text = listOfNotNull(
+                                    media.placeName.takeIf { it.isNotBlank() },
+                                    media.cameraModel.takeIf { it.isNotBlank() }
+                                ).joinToString(" • "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ElectricCyan
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        if (media.aiCaption.isNotBlank()) {
+                            Text(
+                                text = "${media.aiCategory}: ${media.aiCaption}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        val tags = media.aiTagsList()
+                        if (tags.isNotEmpty()) {
+                            Text(
+                                text = "Tags: ${tags.joinToString(", ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(4.dp))
+                        }
                         Text(
                             text = "UUID: ${media.uuid}",
                             style = MaterialTheme.typography.labelSmall

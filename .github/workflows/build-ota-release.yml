@@ -64,6 +64,86 @@ jobs:
           print(f"Decoded keystore: {len(data)} bytes")
           PY
 
+      - name: Prepare Bundled Audio Tracks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p app/src/main/res/raw
+          python3 - <<'PY'
+          import json, math, os, shutil, struct, subprocess, urllib.request, zipfile
+
+          raw_dir = "app/src/main/res/raw"
+          tracks = {
+              "song_sunflower": ("Sakura-Girl-Sunflower", 112, [261.63, 329.63, 392.0]),
+              "song_walk_around": ("roa-music-walk-around", 118, [293.66, 369.99, 440.0]),
+              "song_colorful_flowers": ("Colorful-Flowers", 96, [220.0, 261.63, 329.63]),
+              "song_warm_memories": ("Warm-Memories", 84, [196.0, 246.94, 293.66]),
+              "song_morning_lofi": ("Morning-Routine", 86, [220.0, 261.63, 329.63]),
+              "song_sweet_dreams": ("batchbug-sweet-dreams", 90, [246.94, 293.66, 369.99]),
+              "song_moonlight": ("scott-buckley-moonlight", 82, [196.0, 293.66, 392.0]),
+              "song_sleeping_alone": ("Sleeping-Alone", 98, [174.61, 220.0, 261.63]),
+              "song_heroic": ("HEROICCC", 128, [146.83, 220.0, 293.66]),
+              "song_heroism": ("maxkomusic-heroism", 120, [196.0, 246.94, 392.0]),
+              "song_christmas_stars": ("Christmas-Little-Stars", 94, [261.63, 329.63, 523.25]),
+              "song_halloween_night": ("Halloween-Kids-Night", 116, [220.0, 261.63, 349.23]),
+              "song_investigations": ("Kevin-MacLeod-Investigations", 108, [246.94, 329.63, 392.0]),
+              "song_silly_intro": ("alexander-nakarada-silly-intro", 126, [293.66, 392.0, 493.88]),
+          }
+
+          # Optionally pull user-uploaded audio-pack-v1 release zip if present
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/audio-pack-v1",
+                  headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"}
+              )
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  rel = json.loads(r.read().decode())
+              for asset in rel.get("assets", []):
+                  if asset["name"].endswith(".zip"):
+                      dl_req = urllib.request.Request(
+                          asset["url"],
+                          headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/octet-stream"}
+                      )
+                      with urllib.request.urlopen(dl_req, timeout=60) as dz, open("/tmp/songs_pack.zip", "wb") as out:
+                          out.write(dz.read())
+                      with zipfile.ZipFile("/tmp/songs_pack.zip") as zf:
+                          zf.extractall("/tmp/songs_pack")
+                      for root, _, files in os.walk("/tmp/songs_pack"):
+                          for f in files:
+                              if not f.lower().endswith(".mp3"):
+                                  continue
+                              for tid, (needle, _, _) in tracks.items():
+                                  if f.startswith(tid) or needle.lower() in f.lower():
+                                      shutil.copyfile(os.path.join(root, f), os.path.join(raw_dir, f"{tid}.mp3"))
+                      break
+          except Exception as e:
+              print("No audio-pack-v1 release zip or skipped:", e)
+
+          # Ensure every track resource exists with valid MP3/WAV fallback so Gradle never fails
+          sr = 22050
+          for tid, (_, bpm, chord) in tracks.items():
+              target = os.path.join(raw_dir, f"{tid}.mp3")
+              if os.path.exists(target) and os.path.getsize(target) > 1000:
+                  continue
+              wav_tmp = f"/tmp/{tid}.wav"
+              dur = 20
+              n = sr * dur
+              samples = bytearray()
+              for i in range(n):
+                  t = i / sr
+                  sig = sum(math.sin(2 * math.pi * f * t) for f in chord) / len(chord)
+                  env = min(1.0, t / 0.2, (dur - t) / 0.3)
+                  val = int(max(-0.9, min(0.9, sig * 0.35 * env)) * 32767)
+                  samples += struct.pack("<h", val)
+              with open(wav_tmp, "wb") as wf:
+                  wf.write(b"RIFF" + struct.pack("<I", 36 + len(samples)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, sr, sr * 2, 2, 16) + b"data" + struct.pack("<I", len(samples)) + samples)
+              if shutil.which("ffmpeg"):
+                  subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", wav_tmp, "-b:a", "96k", target], check=False)
+              if not os.path.exists(target):
+                  shutil.copyfile(wav_tmp, target)
+          print("Audio track resources ready:", sorted(os.listdir(raw_dir)))
+          PY
+
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks

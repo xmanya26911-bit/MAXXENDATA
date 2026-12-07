@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Computer
@@ -133,6 +134,11 @@ fun SettingsPairingScreen(
     var otaKey by remember(settings.otaAccessKey) { mutableStateOf(settings.otaAccessKey) }
     var autoCheckUpdates by remember(settings.autoCheckUpdates) { mutableStateOf(settings.autoCheckUpdates) }
     val otaState by viewModel.otaState.collectAsStateWithLifecycle()
+
+    var aiEnabled by remember(settings.aiEnabled) { mutableStateOf(settings.aiEnabled) }
+    var aiBaseUrl by remember(settings.aiApiBaseUrl) { mutableStateOf(settings.aiApiBaseUrl) }
+    var aiModel by remember(settings.aiModel) { mutableStateOf(settings.aiModel) }
+    var aiApiKey by remember(settings.aiApiKey) { mutableStateOf(settings.aiApiKey) }
 
     var showPairingJsonDialog by remember { mutableStateOf(false) }
     var pairingJsonText by remember { mutableStateOf("") }
@@ -633,7 +639,68 @@ fun SettingsPairingScreen(
                     }
                 }
                 "ota" -> item(key = "section_ota") {
-                    SectionCard(title = formatHeadingText("App Auto-Updates (Vercel OTA)", cfg), icon = {
+                    Column(verticalArrangement = Arrangement.spacedBy(listGap)) {
+                        SectionCard(title = formatHeadingText("AI Memories Studio (Nemotron)", cfg), icon = {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElectricCyan)
+                        }) {
+                            PolicySwitchRow(
+                                title = "Enable Nemotron Omni Vision",
+                                subtitle = "Analyze 384px stripped thumbnails for natural search, highlight clips & reels",
+                                checked = aiEnabled,
+                                onCheckedChange = { aiEnabled = it }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = aiBaseUrl,
+                                onValueChange = { aiBaseUrl = it },
+                                label = { Text("OpenAI-Compatible Base URL") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = aiModel,
+                                onValueChange = { aiModel = it },
+                                label = { Text("Vision Model ID") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = aiApiKey,
+                                onValueChange = { aiApiKey = it },
+                                label = { Text("API Key (EncryptedSharedPreferences)") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { viewModel.updateAiConfig(aiEnabled, aiBaseUrl, aiModel, aiApiKey) },
+                                    shape = RoundedCornerShape(glass.buttonRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(glass.buttonHeight)
+                                ) {
+                                    Text("Save AI")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateAiConfig(aiEnabled, aiBaseUrl, aiModel, aiApiKey)
+                                        viewModel.testAiConnection()
+                                    },
+                                    shape = RoundedCornerShape(glass.buttonRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(glass.buttonHeight)
+                                ) {
+                                    Text("Test Nemotron")
+                                }
+                            }
+                        }
+
+                        SectionCard(title = formatHeadingText("App Auto-Updates (Vercel OTA)", cfg), icon = {
                         Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = EmeraldShield)
                     }) {
                         Text(
@@ -693,6 +760,7 @@ fun SettingsPairingScreen(
                                 Text(if (otaState.checking) "Checking…" else "Check Update")
                             }
                         }
+                    }
                     }
                 }
             }

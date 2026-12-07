@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
@@ -43,11 +44,14 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
@@ -66,9 +70,13 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Brush
+import com.example.data.ai.MemoryCluster
+import com.example.data.ai.MemoryKind
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,6 +132,10 @@ fun TimelineScreen(
     val activeFilter by viewModel.timelineFilter.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
+    val memories by viewModel.memories.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val isAiIndexing by viewModel.isAiIndexing.collectAsStateWithLifecycle()
+    val isBackfillingMeta by viewModel.isBackfillingMeta.collectAsStateWithLifecycle()
     val cfg = LocalVaultCustomization.current
     val glass = LocalVaultGlassStyle.current
     val screenPad = cfg.screenPaddingDp.dp
@@ -133,6 +145,8 @@ fun TimelineScreen(
     val showFab = !cfg.hiddenWidgets.contains("timeline_fab")
 
     var showImportSheet by remember { mutableStateOf(false) }
+    var showPromptReelDialog by remember { mutableStateOf(false) }
+    var promptReelInput by remember { mutableStateOf("") }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var pendingCaptureMime by remember { mutableStateOf("image/jpeg") }
     var selectionMode by remember { mutableStateOf(false) }
@@ -228,6 +242,20 @@ fun TimelineScreen(
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            enabled = !isDeleting && selectedUuids.isNotEmpty(),
+                            onClick = {
+                                val chosen = mediaItems.filter { it.uuid in selectedUuids }
+                                exitSelection()
+                                viewModel.buildReelFromSelection(chosen)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MovieCreation,
+                                contentDescription = "Create Highlight Reel from selection",
+                                tint = ElectricCyan
+                            )
+                        }
                         IconButton(
                             enabled = !isDeleting && mediaItems.isNotEmpty(),
                             onClick = {
@@ -344,6 +372,120 @@ fun TimelineScreen(
                         modifier = Modifier.testTag("lock_vault_button")
                     ) {
                         Icon(Icons.Default.Lock, contentDescription = "Lock Vault")
+                    }
+                }
+            }
+
+            // Natural AI Search Bar + Memories Studio Strip
+            if (!selectionMode && allItems.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = screenPad, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { viewModel.setSearchQuery(it) },
+                        placeholder = {
+                            Text(
+                                "Search beach, night, bike, Goa…",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotBlank()) {
+                                Row {
+                                    IconButton(onClick = { viewModel.expandSearchWithAi() }) {
+                                        Icon(
+                                            Icons.Default.AutoAwesome,
+                                            contentDescription = "Expand with Nemotron AI",
+                                            tint = ElectricCyan
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                    }
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(glass.buttonRadius),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (memories.isNotEmpty()) {
+                    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = screenPad, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "Memories & AI Reels",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                IconButton(
+                                    enabled = !isBackfillingMeta,
+                                    onClick = { viewModel.backfillMetadata() },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.History,
+                                        contentDescription = "Backfill EXIF dates & GPS",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    enabled = !isAiIndexing,
+                                    onClick = { viewModel.runAiIndexBatch(10) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = "AI Index next 10 photos/videos",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = ElectricCyan
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { showPromptReelDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Prompt Reel", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = screenPad),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(memories, key = { it.id }) { cluster ->
+                                MemoryCarouselCard(
+                                    cluster = cluster,
+                                    viewModel = viewModel,
+                                    onClick = { viewModel.openMemoryStory(cluster) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -660,6 +802,146 @@ fun TimelineScreen(
             }
         )
     }
+
+    if (showPromptReelDialog) {
+        AlertDialog(
+            onDismissRequest = { showPromptReelDialog = false },
+            title = { Text("AI Reel Director (Nemotron)") },
+            text = {
+                OutlinedTextField(
+                    value = promptReelInput,
+                    onValueChange = { promptReelInput = it },
+                    label = { Text("Describe your reel") },
+                    placeholder = { Text("e.g. Fast beat highlight of night rides or Goa sunset recap") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = promptReelInput.isNotBlank(),
+                    onClick = {
+                        val p = promptReelInput.trim()
+                        showPromptReelDialog = false
+                        promptReelInput = ""
+                        viewModel.buildPromptHighlightReel(p)
+                    }
+                ) {
+                    Text("Direct Story")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPromptReelDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MemoryCarouselCard(
+    cluster: MemoryCluster,
+    viewModel: VaultViewModel,
+    onClick: () -> Unit
+) {
+    val coverItem = remember(cluster.id) { cluster.items.firstOrNull() }
+    var coverBitmap by remember(cluster.coverUuid) { mutableStateOf<ImageBitmap?>(null) }
+    val cfg = LocalVaultCustomization.current
+    val glass = LocalVaultGlassStyle.current
+    val cardShape = RoundedCornerShape((cfg.cornerRadiusDp * 0.9f).dp)
+
+    LaunchedEffect(cluster.coverUuid) {
+        if (coverItem != null) {
+            coverBitmap = viewModel.loadThumbnail(coverItem)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(width = 148.dp, height = 196.dp)
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(0.8.dp, glass.specularBorderBrush, cardShape)
+            .clickable(onClick = onClick)
+    ) {
+        if (coverBitmap != null) {
+            Image(
+                bitmap = coverBitmap!!,
+                contentDescription = cluster.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.25f),
+                        0.5f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.88f)
+                    )
+                )
+        )
+        Surface(
+            color = Color.Black.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+        ) {
+            Text(
+                text = when (cluster.kind) {
+                    MemoryKind.ON_THIS_DAY -> "THROWBACK"
+                    MemoryKind.BURST -> "BURST"
+                    MemoryKind.CINEMATIC_3D -> "3D"
+                    MemoryKind.TRIP -> "TRIP"
+                    else -> "MEMORY"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = ElectricCyan,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = "Play memory",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+        ) {
+            Text(
+                text = cluster.dateLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = ElectricCyan,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = cluster.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -761,6 +1043,23 @@ private fun EncryptedMediaGridTile(
                         )
                     }
                 }
+            }
+        }
+
+        if (!item.isVideo && (item.is3DCapable || item.burstGroupId.isNotBlank())) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = badgeShape,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+            ) {
+                Text(
+                    text = if (item.burstGroupId.isNotBlank()) "BURST" else "3D",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ElectricCyan,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                )
             }
         }
 

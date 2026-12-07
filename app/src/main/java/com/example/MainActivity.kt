@@ -89,6 +89,7 @@ import com.example.storage.VaultCustomizationConfig
 import com.example.ui.VaultViewModel
 import com.example.ui.screens.BackupStatusScreen
 import com.example.ui.screens.MediaViewerScreen
+import com.example.ui.screens.MemoryStoryPlayerOverlay
 import com.example.ui.screens.QrScannerScreen
 import com.example.ui.screens.SettingsPairingScreen
 import com.example.ui.screens.ThemeStudioScreen
@@ -582,6 +583,24 @@ private fun MaxxendataRoot(
                 }
             }
         }
+    }
+
+    val activeStoryEdl by viewModel.activeStoryEdl.collectAsStateWithLifecycle()
+    val isExportingReel by viewModel.isExportingReel.collectAsStateWithLifecycle()
+    val reelExportProgress by viewModel.reelExportProgress.collectAsStateWithLifecycle()
+    val allMediaForStory by viewModel.allMedia.collectAsStateWithLifecycle()
+
+    if (activeStoryEdl != null) {
+        val byDedup = remember(allMediaForStory) { allMediaForStory.associateBy { it.dedupId } }
+        MemoryStoryPlayerOverlay(
+            edl = activeStoryEdl!!,
+            itemsByDedup = byDedup,
+            viewModel = viewModel,
+            isExporting = isExportingReel,
+            exportProgress = reelExportProgress,
+            onClose = { viewModel.closeStoryPlayer() },
+            onExportMp4 = { edl -> viewModel.exportEdlToVaultMp4(edl) }
+        )
     }
 }
 

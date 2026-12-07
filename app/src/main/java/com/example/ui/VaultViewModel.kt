@@ -10,6 +10,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.MaxxendataApp
 import com.example.crypto.KdfAlgorithm
 import com.example.crypto.KdfParams
+import com.example.data.ai.AiDirectorEdl
+import com.example.data.ai.HighlightReelExporter
+import com.example.data.ai.MemoriesClusteringEngine
+import com.example.data.ai.MemoryCluster
 import com.example.data.db.MediaItemEntity
 import com.example.data.db.SyncLogEntity
 import com.example.data.repository.ImportResult
@@ -30,9 +34,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.crypto.Cipher
 
 enum class TimelineFilter(val label: String) {
@@ -78,8 +86,23 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val _timelineFilter = MutableStateFlow(TimelineFilter.ALL)
     val timelineFilter: StateFlow<TimelineFilter> = _timelineFilter.asStateFlow()
 
-    val filteredMedia: StateFlow<List<MediaItemEntity>> = combine(allMedia, _timelineFilter) { items, filter ->
-        when (filter) {
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _aiExpandedTerms = MutableStateFlow<List<String>?>(null)
+    val aiExpandedTerms: StateFlow<List<String>?> = _aiExpandedTerms.asStateFlow()
+
+    val memories: StateFlow<List<MemoryCluster>> = allMedia
+        .map { MemoriesClusteringEngine.buildMemories(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredMedia: StateFlow<List<MediaItemEntity>> = combine(
+        allMedia,
+        _timelineFilter,
+        _searchQuery,
+        _aiExpandedTerms
+    ) { items, filter, query, expanded ->
+        val byKind = when (filter) {
             TimelineFilter.ALL -> items
             TimelineFilter.PHOTOS -> items.filter { !it.isVideo }
             TimelineFilter.VIDEOS -> items.filter { it.isVideo }
@@ -90,7 +113,54 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 !it.pcSynced || !it.hfSynced
             }
         }
+        val cleanQuery = query.trim().lowercase()
+        if (cleanQuery.isEmpty()) return@combine byKind
+
+        val fmt = SimpleDateFormat("yyyy-MM-dd MMMM yyyy", Locale.US)
+        val useExpanded = !expanded.isNullOrEmpty()
+        byKind.filter { item ->
+            val haystack = buildString {
+                append(item.originalFilename).append(' ')
+                append(item.placeName).append(' ')
+                append(item.cameraModel).append(' ')
+                append(item.aiCategory).append(' ')
+                append(item.aiCaption).append(' ')
+                append(item.aiTagsJson).append(' ')
+                append(fmt.format(Date(item.captureTimestamp))).append(' ')
+                if (item.isVideo) append("video mp4 clip ") else append("photo image ")
+                if (item.is3DCapable) append("3d cinematic depth ")
+                if (item.burstGroupId.isNotBlank()) append("burst animation ")
+            }.lowercase()
+
+            if (useExpanded) {
+                expanded!!.any { term -> haystack.contains(term) }
+            } else {
+                cleanQuery.split(Regex("\\s+")).all { term -> haystack.contains(term) }
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val reelExporter = HighlightReelExporter(
+        context = application,
+        storageManager = repo.storageManager,
+        sessionManager = repo.sessionManager,
+        mediaImporter = repo.mediaImporter
+    )
+
+    private val _activeStoryEdl = MutableStateFlow<AiDirectorEdl?>(null)
+    val activeStoryEdl: StateFlow<AiDirectorEdl?> = _activeStoryEdl.asStateFlow()
+
+    private val _isAiIndexing = MutableStateFlow(false)
+    val isAiIndexing: StateFlow<Boolean> = _isAiIndexing.asStateFlow()
+
+    private val _isBackfillingMeta = MutableStateFlow(false)
+    val isBackfillingMeta: StateFlow<Boolean> = _isBackfillingMeta.asStateFlow()
+
+    private val _isExportingReel = MutableStateFlow(false)
+    val isExportingReel: StateFlow<Boolean> = _isExportingReel.asStateFlow()
+
+    private val _reelExportProgress = MutableStateFlow(0f)
+    val reelExportProgress: StateFlow<Float> = _reelExportProgress.asStateFlow()
 
     private val _settings = MutableStateFlow(repo.getSettingsSnapshot())
     val settings: StateFlow<VaultSettingsSnapshot> = _settings.asStateFlow()
@@ -564,6 +634,159 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun loadThumbnail(item: MediaItemEntity): ImageBitmap? =
         repo.getOrFetchDecryptedThumbnail(item)
+
+    suspend fun loadFullBitmapOrThumbnail(item: MediaItemEntity): ImageBitmap? {
+        if (!item.isVideo) {
+            val full = repo.decryptImageForViewer(item).getOrNull()
+            if (full != null) return full
+        }
+        return repo.getOrFetchDecryptedThumbnail(item)
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+        if (_aiExpandedTerms.value != null) {
+            _aiExpandedTerms.value = null
+        }
+    }
+
+    fun expandSearchWithAi() {
+        val q = _searchQuery.value.trim()
+        if (q.isEmpty()) return
+        viewModelScope.launch {
+            _isAiIndexing.value = true
+            val terms = repo.expandAiSearch(q)
+            _aiExpandedTerms.value = terms
+            _isAiIndexing.value = false
+            _statusBanner.value = "AI Search matching: ${terms.take(6).joinToString(", ")}"
+        }
+    }
+
+    fun backfillMetadata() {
+        if (_isBackfillingMeta.value) return
+        viewModelScope.launch {
+            _isBackfillingMeta.value = true
+            val (scanned, updated) = repo.backfillMetadataFromVault()
+            _isBackfillingMeta.value = false
+            _statusBanner.value = "Metadata backfill scanned $scanned item(s), healed $updated"
+        }
+    }
+
+    fun runAiIndexBatch(limit: Int = 10) {
+        if (_isAiIndexing.value) return
+        viewModelScope.launch {
+            _isAiIndexing.value = true
+            val (indexed, remaining, errors) = repo.indexBatchWithNemotron(limit)
+            _isAiIndexing.value = false
+            _statusBanner.value = if (errors.isNotEmpty()) {
+                "Nemotron indexed $indexed • $remaining left • ${errors.first()}"
+            } else {
+                "Nemotron indexed $indexed item(s) • $remaining left"
+            }
+        }
+    }
+
+    fun indexSingleItem(uuid: String) {
+        if (_isAiIndexing.value) return
+        viewModelScope.launch {
+            _isAiIndexing.value = true
+            val res = repo.indexSingleItemWithNemotron(uuid)
+            _isAiIndexing.value = false
+            _statusBanner.value = res.fold(
+                onSuccess = { "AI tagged ${it.aiCategory}: ${it.aiCaption}" },
+                onFailure = { "AI tagging failed: ${it.message}" }
+            )
+        }
+    }
+
+    fun openMemoryStory(cluster: MemoryCluster) {
+        viewModelScope.launch {
+            _isAiIndexing.value = true
+            val edl = repo.directHighlightReel(
+                items = cluster.items,
+                titleHint = cluster.title,
+                preferredTrackId = cluster.suggestedTrackId
+            )
+            _isAiIndexing.value = false
+            _activeStoryEdl.value = edl
+        }
+    }
+
+    fun buildPromptHighlightReel(prompt: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _isAiIndexing.value = true
+            val candidates = allMedia.value.ifEmpty { repo.vaultDao.getAllMediaOnce() }
+            val edl = repo.directHighlightReel(
+                items = candidates,
+                prompt = clean
+            )
+            _isAiIndexing.value = false
+            _activeStoryEdl.value = edl
+        }
+    }
+
+    fun buildReelFromSelection(items: List<MediaItemEntity>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            _isAiIndexing.value = true
+            val edl = repo.directHighlightReel(
+                items = items,
+                titleHint = "Custom Highlight (${items.size})"
+            )
+            _isAiIndexing.value = false
+            _activeStoryEdl.value = edl
+        }
+    }
+
+    fun closeStoryPlayer() {
+        _activeStoryEdl.value = null
+    }
+
+    fun exportEdlToVaultMp4(edl: AiDirectorEdl) {
+        if (_isExportingReel.value) return
+        viewModelScope.launch {
+            _isExportingReel.value = true
+            _reelExportProgress.value = 0.02f
+            val byDedup = allMedia.value.associateBy { it.dedupId }
+            val res = reelExporter.exportEdlToVaultMp4(
+                edl = edl,
+                itemsByDedup = byDedup,
+                ensureLocal = { repo.ensureBlobAvailableLocally(it) },
+                onProgress = { _reelExportProgress.value = it }
+            )
+            _isExportingReel.value = false
+            _reelExportProgress.value = 0f
+            res.fold(
+                onSuccess = { saved ->
+                    _activeStoryEdl.value = null
+                    refreshStorageAndFreeUp()
+                    _statusBanner.value = "Saved encrypted Highlight MP4: ${saved.originalFilename}"
+                    if (prefs.autoSyncEnabled) syncScheduler.triggerImmediateSync()
+                },
+                onFailure = { err ->
+                    _statusBanner.value = "Reel MP4 export failed: ${err.message}"
+                }
+            )
+        }
+    }
+
+    fun updateAiConfig(enabled: Boolean, baseUrl: String, model: String, apiKey: String) {
+        repo.saveAiSettings(enabled, baseUrl, model, apiKey)
+        refreshSettingsAndStorage()
+        _statusBanner.value = "Saved Nemotron Omni AI settings"
+    }
+
+    fun testAiConnection() {
+        viewModelScope.launch {
+            val res = repo.testAiConnection()
+            _statusBanner.value = res.fold(
+                onSuccess = { it },
+                onFailure = { "Nemotron test failed: ${it.message}" }
+            )
+        }
+    }
 
     fun downloadItemLocally(item: MediaItemEntity) {
         viewModelScope.launch {
