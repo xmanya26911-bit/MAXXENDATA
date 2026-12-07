@@ -9,6 +9,8 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.example.crypto.VaultCrypto
+import com.example.data.ai.MediaMetadataExtractor
+import com.example.data.ai.OfflinePlaceResolver
 import com.example.data.db.MediaItemEntity
 import com.example.data.db.SyncLogEntity
 import com.example.data.db.VaultDao
@@ -82,7 +84,7 @@ class MediaImporter(
             var finalName = displayName?.takeIf { it.isNotBlank() }
                 ?: "media_${System.currentTimeMillis()}.${if (isVideo) "mp4" else "jpg"}"
 
-            val captureTimestamp = captureTimestampOverride ?: queryCaptureTimestamp(uri) ?: System.currentTimeMillis()
+            val mediaStoreTs = captureTimestampOverride ?: queryCaptureTimestamp(uri)
 
             // 1. Streaming HMAC-SHA256(masterKey, plaintextBytes) without OOM
             val dedupId = resolver.openInputStream(uri)?.use { stream ->
@@ -120,7 +122,12 @@ class MediaImporter(
                 sizeBytes = encResult.encryptedSizeBytes
             }
 
-            // 4. Generate & encrypt thumbnail to /storages/thumbs/<uuid>.thumb.mxd
+            // 4. Deep EXIF / video capture date + GPS + camera + thumbnail generation
+            val extractedDetails = MediaMetadataExtractor.extractFromUri(context, uri, finalName, isVideo)
+            val captureTimestamp = extractedDetails.captureTimestamp
+                ?: mediaStoreTs
+                ?: System.currentTimeMillis()
+
             val meta = extractMetadataAndThumb(uri, isVideo)
             var thumbEncryptedLen = 0L
             if (meta.thumbJpeg != null) {
@@ -128,6 +135,10 @@ class MediaImporter(
                 thumbFile.parentFile?.mkdirs()
                 thumbFile.writeBytes(encThumb)
                 thumbEncryptedLen = encThumb.size.toLong()
+            }
+
+            val placeName = extractedDetails.placeName.ifBlank {
+                OfflinePlaceResolver.resolveOfflinePlaceName(extractedDetails.latitude, extractedDetails.longitude)
             }
 
             val entity = MediaItemEntity(
@@ -143,16 +154,24 @@ class MediaImporter(
                 blobSha256 = encResult.blobSha256,
                 sourceUri = if (keepSourceUri) uri.toString() else null,
                 isVideo = isVideo,
-                durationMs = meta.durationMs,
-                width = meta.width,
-                height = meta.height,
+                durationMs = if (meta.durationMs > 0L) meta.durationMs else extractedDetails.durationMs,
+                width = if (meta.width > 0) meta.width else extractedDetails.width,
+                height = if (meta.height > 0) meta.height else extractedDetails.height,
                 localStored = true,
                 pcSynced = false,
                 hfSynced = false,
-                githubLedgerSynced = false
+                githubLedgerSynced = false,
+                latitude = extractedDetails.latitude,
+                longitude = extractedDetails.longitude,
+                placeName = placeName,
+                cameraModel = extractedDetails.cameraModel,
+                subSecTimeMs = extractedDetails.subSecTimeMs
             )
 
             vaultDao.upsertMedia(entity)
+            if (!entity.isVideo) {
+                recomputeBurstGroupsForRecentItems()
+            }
             prefs.removeDeletedTombstone(dedupId)
             prefs.removePendingPcDeletions(listOf(dedupId))
             vaultDao.insertLog(
@@ -207,6 +226,39 @@ class MediaImporter(
             if (res is ImportResult.Imported) importedCount++
         }
         importedCount
+    }
+
+    suspend fun recomputeBurstGroupsForRecentItems() {
+        val all = vaultDao.getAllMediaOnce()
+        val photos = all.filter { !it.isVideo }.sortedBy { it.captureTimestamp }
+        val groupMap = mutableMapOf<String, String>()
+        val run = mutableListOf<MediaItemEntity>()
+
+        fun flush() {
+            if (run.size >= 3) {
+                val burstId = "burst_${run.first().captureTimestamp}_${run.first().dedupId.take(8)}"
+                run.forEach { groupMap[it.uuid] = burstId }
+            }
+            run.clear()
+        }
+
+        for (p in photos) {
+            if (run.isEmpty() || kotlin.math.abs(p.captureTimestamp - run.last().captureTimestamp) <= 2500L) {
+                run.add(p)
+            } else {
+                flush()
+                run.add(p)
+            }
+        }
+        flush()
+
+        val updates = photos.mapNotNull { item ->
+            val nextBurst = groupMap[item.uuid].orEmpty()
+            if (item.burstGroupId != nextBurst) item.copy(burstGroupId = nextBurst) else null
+        }
+        if (updates.isNotEmpty()) {
+            vaultDao.upsertAll(updates)
+        }
     }
 
     private fun queryCaptureTimestamp(uri: Uri): Long? {

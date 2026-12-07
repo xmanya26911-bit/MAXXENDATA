@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 @JsonClass(generateAdapter = true)
@@ -47,7 +48,54 @@ data class CompanionTimelineItem(
     val width: Int = 0,
     val height: Int = 0,
     val pcSynced: Boolean = true,
-    val hfSynced: Boolean = false
+    val hfSynced: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val placeName: String = "",
+    val cameraModel: String = "",
+    val subSecTimeMs: Int = 0,
+    val burstGroupId: String = "",
+    val aiTags: List<String> = emptyList(),
+    val aiCaption: String = "",
+    val aiCategory: String = "",
+    val aestheticScore: Float = 0.5f,
+    val highlightStartMs: Long = 0L,
+    val highlightEndMs: Long = 0L,
+    val is3DCapable: Boolean = false,
+    val subjectBox: List<Float>? = null,
+    val aiIndexedAt: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionAiConfigPayload(
+    val aiEnabled: Boolean = true,
+    val aiApiBaseUrl: String = "",
+    val aiModel: String = "",
+    val aiApiKey: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionAiSyncUpdate(
+    val dedupId: String,
+    val captureTimestamp: Long? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val placeName: String? = null,
+    val cameraModel: String? = null,
+    val aiTags: List<String>? = null,
+    val aiCaption: String? = null,
+    val aiCategory: String? = null,
+    val aestheticScore: Float? = null,
+    val highlightStartMs: Long? = null,
+    val highlightEndMs: Long? = null,
+    val is3DCapable: Boolean? = null,
+    val subjectBox: List<Float>? = null,
+    val aiIndexedAt: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionAiSyncRequest(
+    val updates: List<CompanionAiSyncUpdate>
 )
 
 @JsonClass(generateAdapter = true)
@@ -100,6 +148,8 @@ class PcVaultClient {
     private val deleteReqAdapter = moshi.adapter(CompanionDeleteBatchRequest::class.java)
     private val deleteRespAdapter = moshi.adapter(CompanionDeleteBatchResponse::class.java)
     private val profileAdapter = moshi.adapter(CompanionProfilePayload::class.java)
+    private val aiConfigAdapter = moshi.adapter(CompanionAiConfigPayload::class.java)
+    private val aiSyncReqAdapter = moshi.adapter(CompanionAiSyncRequest::class.java)
 
     private val discoveryClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -238,9 +288,23 @@ class PcVaultClient {
                         .header("X-Total-Chunks", totalChunks.toString())
                         .header("X-Chunk-Offset", offset.toString())
                         .header("X-File-Size", totalSize.toString())
-                        .header("X-Original-Filename", item.originalFilename)
+                        .header("X-Original-Filename", URLEncoder.encode(item.originalFilename, "UTF-8").replace("+", "%20"))
                         .header("X-Mime-Type", item.mimeType)
                         .header("X-Capture-Timestamp", item.captureTimestamp.toString())
+                        .apply {
+                            item.latitude?.let { header("X-Latitude", it.toString()) }
+                            item.longitude?.let { header("X-Longitude", it.toString()) }
+                            if (item.placeName.isNotBlank()) {
+                                header("X-Place-Name", URLEncoder.encode(item.placeName, "UTF-8").replace("+", "%20"))
+                            }
+                            if (item.cameraModel.isNotBlank()) {
+                                header("X-Camera-Model", URLEncoder.encode(item.cameraModel, "UTF-8").replace("+", "%20"))
+                            }
+                            if (item.subSecTimeMs > 0) header("X-SubSec-Ms", item.subSecTimeMs.toString())
+                            if (item.width > 0) header("X-Width", item.width.toString())
+                            if (item.height > 0) header("X-Height", item.height.toString())
+                            if (item.durationMs > 0L) header("X-Duration-Ms", item.durationMs.toString())
+                        }
                         .build()
 
                     transferClient.newCall(req).execute().use { resp ->
@@ -397,6 +461,39 @@ class PcVaultClient {
                 .build()
             discoveryClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("PC profile push failed: HTTP ${resp.code}")
+                Unit
+            }
+        }
+    }
+
+    suspend fun fetchAiConfig(
+        baseUrl: String,
+        authToken: String
+    ): Result<CompanionAiConfigPayload> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/ai-config"
+            val req = Request.Builder().url(url).get().withAuth(authToken).build()
+            discoveryClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("PC AI config fetch failed: HTTP ${resp.code}")
+                val raw = resp.body?.string().orEmpty()
+                aiConfigAdapter.fromJson(raw) ?: CompanionAiConfigPayload()
+            }
+        }
+    }
+
+    suspend fun pushAiUpdates(
+        baseUrl: String,
+        authToken: String,
+        updates: List<CompanionAiSyncUpdate>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (updates.isEmpty()) return@runCatching Unit
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/ai-sync"
+            val json = aiSyncReqAdapter.toJson(CompanionAiSyncRequest(updates))
+            val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url(url).post(body).withAuth(authToken).build()
+            transferClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("PC AI sync failed: HTTP ${resp.code}")
                 Unit
             }
         }

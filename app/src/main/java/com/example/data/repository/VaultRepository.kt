@@ -3,7 +3,9 @@ package com.example.data.repository
 import android.content.ContentResolver
 import android.content.Context
 import android.content.IntentSender
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -14,9 +16,15 @@ import androidx.documentfile.provider.DocumentFile
 import com.example.crypto.BiometricKeystoreManager
 import com.example.crypto.KdfParams
 import com.example.crypto.VaultCrypto
+import com.example.data.ai.AiDirectorEdl
+import com.example.data.ai.AiEndpointSettings
+import com.example.data.ai.MediaMetadataExtractor
+import com.example.data.ai.NemotronAiClient
+import com.example.data.ai.OfflinePlaceResolver
 import com.example.data.db.MediaItemEntity
 import com.example.data.db.SyncLogEntity
 import com.example.data.db.VaultDao
+import com.example.data.network.CompanionAiSyncUpdate
 import com.example.data.network.GitHubLedgerClient
 import com.example.data.network.GitHubLedgerConfig
 import com.example.data.network.HfS3Config
@@ -42,6 +50,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import javax.crypto.Cipher
@@ -76,7 +86,8 @@ class VaultRepository(
     val mediaImporter: MediaImporter,
     private val pcClient: PcVaultClient = PcVaultClient(),
     private val hfClient: HuggingFaceS3Client = HuggingFaceS3Client(),
-    private val gitHubClient: GitHubLedgerClient = GitHubLedgerClient()
+    private val gitHubClient: GitHubLedgerClient = GitHubLedgerClient(),
+    private val aiClient: NemotronAiClient = NemotronAiClient()
 ) {
 
     private val syncMutex = Mutex()
@@ -650,6 +661,14 @@ class VaultRepository(
             var sourceLabel = ""
 
             val pcPayload = if (settings.isPcConfigured) {
+                if (settings.aiApiKey.isBlank()) {
+                    pcClient.fetchAiConfig(settings.pcServerUrl, settings.pcAuthToken).getOrNull()?.let { remoteAi ->
+                        prefs.aiEnabled = remoteAi.aiEnabled
+                        if (remoteAi.aiApiBaseUrl.isNotBlank()) prefs.aiApiBaseUrl = remoteAi.aiApiBaseUrl
+                        if (remoteAi.aiModel.isNotBlank()) prefs.aiModel = remoteAi.aiModel
+                        if (remoteAi.aiApiKey.isNotBlank()) prefs.aiApiKey = remoteAi.aiApiKey
+                    }
+                }
                 pcClient.fetchCompanionTimelinePayload(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
             } else {
                 null
@@ -818,7 +837,22 @@ class VaultRepository(
                             pcSynced = remote.pcSynced,
                             hfSynced = remote.hfSynced,
                             githubLedgerSynced = false,
-                            localOriginalDeleted = false
+                            localOriginalDeleted = false,
+                            latitude = remote.latitude,
+                            longitude = remote.longitude,
+                            placeName = remote.placeName,
+                            cameraModel = remote.cameraModel,
+                            subSecTimeMs = remote.subSecTimeMs,
+                            burstGroupId = remote.burstGroupId,
+                            aiTagsJson = JSONArray(remote.aiTags).toString(),
+                            aiCaption = remote.aiCaption,
+                            aiCategory = remote.aiCategory,
+                            aestheticScore = remote.aestheticScore,
+                            highlightStartMs = remote.highlightStartMs,
+                            highlightEndMs = remote.highlightEndMs,
+                            is3DCapable = remote.is3DCapable,
+                            subjectBoxJson = remote.subjectBox?.let { JSONArray(it).toString() }.orEmpty(),
+                            aiIndexedAt = remote.aiIndexedAt
                         )
                     )
                     addedCount++
@@ -1149,6 +1183,268 @@ class VaultRepository(
         prefs.argon2Parallelism = params.argon2Parallelism
     }
 
+    fun getAiEndpointSettings(): AiEndpointSettings = AiEndpointSettings(
+        enabled = prefs.aiEnabled,
+        baseUrl = prefs.aiApiBaseUrl,
+        apiKey = prefs.aiApiKey,
+        model = prefs.aiModel
+    )
+
+    fun saveAiSettings(enabled: Boolean, baseUrl: String, model: String, apiKey: String) {
+        prefs.aiEnabled = enabled
+        prefs.aiApiBaseUrl = baseUrl
+        prefs.aiModel = model
+        if (apiKey.isNotBlank()) prefs.aiApiKey = apiKey
+    }
+
+    suspend fun testAiConnection(): Result<String> = aiClient.testConnection(getAiEndpointSettings())
+
+    suspend fun expandAiSearch(query: String): List<String> {
+        val known = vaultDao.getAllMediaOnce()
+            .flatMap { it.aiTagsList() + listOf(it.aiCategory, it.placeName) }
+            .filter { it.isNotBlank() }
+            .distinct()
+        return aiClient.expandNaturalSearch(getAiEndpointSettings(), query, known)
+    }
+
+    suspend fun directHighlightReel(
+        items: List<MediaItemEntity>,
+        titleHint: String = "",
+        prompt: String = "",
+        preferredTrackId: String? = null
+    ): AiDirectorEdl = aiClient.directHighlightReel(
+        cfg = getAiEndpointSettings(),
+        items = items,
+        titleHint = titleHint,
+        prompt = prompt,
+        preferredTrackId = preferredTrackId
+    )
+
+    /**
+     * Decrypts already-stored local blobs once to heal missing EXIF shoot timestamps,
+     * GPS -> offline city names, camera models, dimensions, video duration, and burst groups.
+     */
+    suspend fun backfillMetadataFromVault(): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val masterKey = sessionManager.getMasterKeyCopy() ?: return@withContext (0 to 0)
+        val updates = mutableListOf<MediaItemEntity>()
+        val pcUpdates = mutableListOf<CompanionAiSyncUpdate>()
+        var scanned = 0
+        try {
+            val all = vaultDao.getAllMediaOnce()
+            for (item in all) {
+                val needsMeta = item.placeName.isBlank() ||
+                    item.cameraModel.isBlank() ||
+                    item.width == 0 ||
+                    item.height == 0 ||
+                    (item.isVideo && item.durationMs == 0L) ||
+                    kotlin.math.abs(item.captureTimestamp - item.importedAt) < 120_000L
+                if (!needsMeta) continue
+                val blobFile = storageManager.blobFile(item.uuid)
+                if (!blobFile.exists()) continue
+
+                scanned++
+                val ext = if (item.isVideo) "mp4" else "jpg"
+                val tmpFile = File(storageManager.stagingDir(), "meta_${item.uuid}.$ext").apply {
+                    parentFile?.mkdirs()
+                }
+                try {
+                    VaultCrypto.decryptMxdFileToFile(blobFile, tmpFile, masterKey)
+                    val details = MediaMetadataExtractor.extractFromPlainFile(
+                        tmpFile,
+                        item.originalFilename,
+                        item.isVideo
+                    )
+                    val nextTs = if (details.captureTimestamp != null && details.captureTimestamp < item.importedAt) {
+                        details.captureTimestamp
+                    } else item.captureTimestamp
+                    val nextLat = details.latitude ?: item.latitude
+                    val nextLon = details.longitude ?: item.longitude
+                    val nextPlace = details.placeName.ifBlank {
+                        item.placeName.ifBlank { OfflinePlaceResolver.resolveOfflinePlaceName(nextLat, nextLon) }
+                    }
+                    val nextCam = details.cameraModel.ifBlank { item.cameraModel }
+                    val nextW = if (details.width > 0) details.width else item.width
+                    val nextH = if (details.height > 0) details.height else item.height
+                    val nextDur = if (details.durationMs > 0L) details.durationMs else item.durationMs
+                    val nextSub = if (details.subSecTimeMs > 0) details.subSecTimeMs else item.subSecTimeMs
+
+                    val updated = item.copy(
+                        captureTimestamp = nextTs,
+                        latitude = nextLat,
+                        longitude = nextLon,
+                        placeName = nextPlace,
+                        cameraModel = nextCam,
+                        width = nextW,
+                        height = nextH,
+                        durationMs = nextDur,
+                        subSecTimeMs = nextSub
+                    )
+                    if (updated != item) {
+                        updates.add(updated)
+                        pcUpdates.add(
+                            CompanionAiSyncUpdate(
+                                dedupId = item.dedupId,
+                                captureTimestamp = nextTs,
+                                latitude = nextLat,
+                                longitude = nextLon,
+                                placeName = nextPlace,
+                                cameraModel = nextCam
+                            )
+                        )
+                    }
+                } catch (_: Throwable) {
+                    // ignore single item failure
+                } finally {
+                    VaultCrypto.secureWipeFile(tmpFile)
+                }
+            }
+            if (updates.isNotEmpty()) vaultDao.upsertAll(updates)
+            mediaImporter.recomputeBurstGroupsForRecentItems()
+            val settings = prefs.snapshot()
+            if (settings.isPcConfigured && pcUpdates.isNotEmpty()) {
+                pcClient.pushAiUpdates(settings.pcServerUrl, settings.pcAuthToken, pcUpdates)
+            }
+            scanned to updates.size
+        } finally {
+            VaultCrypto.secureZero(masterKey)
+        }
+    }
+
+    private fun decodeScaledJpeg(rawBytes: ByteArray, maxDim: Int = 384): ByteArray? {
+        val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
+        val ratio = maxDim.toFloat() / maxOf(bmp.width, bmp.height).coerceAtLeast(1)
+        val scaled = if (ratio < 1f) {
+            Bitmap.createScaledBitmap(
+                bmp,
+                (bmp.width * ratio).toInt().coerceAtLeast(1),
+                (bmp.height * ratio).toInt().coerceAtLeast(1),
+                true
+            )
+        } else bmp
+        val baos = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+        if (scaled !== bmp) scaled.recycle()
+        bmp.recycle()
+        return baos.toByteArray()
+    }
+
+    private fun extractFramesForAi(item: MediaItemEntity, masterKey: ByteArray): List<Pair<Long, ByteArray>> {
+        val thumbFile = storageManager.thumbFile(item.uuid)
+        val blobFile = storageManager.blobFile(item.uuid)
+        if (item.isVideo && blobFile.exists()) {
+            val tmpVid = File(storageManager.stagingDir(), "ai_vid_${item.uuid}.mp4").apply {
+                parentFile?.mkdirs()
+            }
+            val retriever = MediaMetadataRetriever()
+            try {
+                VaultCrypto.decryptMxdFileToFile(blobFile, tmpVid, masterKey)
+                retriever.setDataSource(tmpVid.absolutePath)
+                val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: item.durationMs.takeIf { it > 0L } ?: 8000L
+                val fractions = if (durMs <= 3000L) listOf(0.2, 0.7) else listOf(0.12, 0.38, 0.62, 0.85)
+                val frames = mutableListOf<Pair<Long, ByteArray>>()
+                for (f in fractions) {
+                    val tsUs = (durMs * f * 1000.0).toLong()
+                    val frameBmp = retriever.getFrameAtTime(tsUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                    val ratio = 384f / maxOf(frameBmp.width, frameBmp.height).coerceAtLeast(1)
+                    val scaled = if (ratio < 1f) {
+                        Bitmap.createScaledBitmap(
+                            frameBmp,
+                            (frameBmp.width * ratio).toInt().coerceAtLeast(1),
+                            (frameBmp.height * ratio).toInt().coerceAtLeast(1),
+                            true
+                        )
+                    } else frameBmp
+                    val baos = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+                    if (scaled !== frameBmp) scaled.recycle()
+                    frameBmp.recycle()
+                    frames.add((tsUs / 1000L) to baos.toByteArray())
+                }
+                if (frames.isNotEmpty()) return frames
+            } catch (_: Throwable) {
+                // fallback to thumb below
+            } finally {
+                runCatching { retriever.release() }
+                VaultCrypto.secureWipeFile(tmpVid)
+            }
+        }
+
+        val srcFile = if (thumbFile.exists()) thumbFile else blobFile
+        if (!srcFile.exists()) return emptyList()
+        return runCatching {
+            val plain = VaultCrypto.decryptMxdToBytes(srcFile.readBytes(), masterKey)
+            val jpeg = decodeScaledJpeg(plain, 384) ?: return emptyList()
+            listOf(0L to jpeg)
+        }.getOrElse { emptyList() }
+    }
+
+    suspend fun indexSingleItemWithNemotron(uuid: String): Result<MediaItemEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val item = vaultDao.getByUuid(uuid) ?: error("Media item not found")
+            val masterKey = sessionManager.getMasterKeyCopy() ?: error("Vault is locked")
+            try {
+                if (!storageManager.thumbFile(uuid).exists() && !storageManager.blobFile(uuid).exists()) {
+                    ensureBlobAvailableLocally(item)
+                }
+                val frames = extractFramesForAi(item, masterKey)
+                val analysis = aiClient.analyzeFrames(getAiEndpointSettings(), frames, item).getOrThrow()
+                val now = System.currentTimeMillis()
+                val mergedTags = (item.aiTagsList() + analysis.tags).distinct().take(12)
+                val updated = item.copy(
+                    aiTagsJson = JSONArray(mergedTags).toString(),
+                    aiCaption = analysis.caption,
+                    aiCategory = analysis.category,
+                    aestheticScore = analysis.aestheticScore,
+                    highlightStartMs = analysis.highlightStartMs,
+                    highlightEndMs = analysis.highlightEndMs,
+                    is3DCapable = analysis.is3DCapable,
+                    subjectBoxJson = analysis.subjectBox?.let { JSONArray(it).toString() }.orEmpty(),
+                    aiIndexedAt = now
+                )
+                vaultDao.upsertMedia(updated)
+                val settings = prefs.snapshot()
+                if (settings.isPcConfigured) {
+                    pcClient.pushAiUpdates(
+                        settings.pcServerUrl,
+                        settings.pcAuthToken,
+                        listOf(
+                            CompanionAiSyncUpdate(
+                                dedupId = updated.dedupId,
+                                aiTags = mergedTags,
+                                aiCaption = updated.aiCaption,
+                                aiCategory = updated.aiCategory,
+                                aestheticScore = updated.aestheticScore,
+                                highlightStartMs = updated.highlightStartMs,
+                                highlightEndMs = updated.highlightEndMs,
+                                is3DCapable = updated.is3DCapable,
+                                subjectBox = analysis.subjectBox,
+                                aiIndexedAt = now
+                            )
+                        )
+                    )
+                }
+                updated
+            } finally {
+                VaultCrypto.secureZero(masterKey)
+            }
+        }
+    }
+
+    suspend fun indexBatchWithNemotron(limit: Int = 10): Triple<Int, Int, List<String>> = withContext(Dispatchers.IO) {
+        val unindexed = vaultDao.getAllMediaOnce().filter { it.aiIndexedAt == null }
+        val targets = unindexed.take(limit)
+        var indexed = 0
+        val errors = mutableListOf<String>()
+        for (item in targets) {
+            val res = indexSingleItemWithNemotron(item.uuid)
+            if (res.isSuccess) indexed++
+            else errors.add("${item.originalFilename}: ${res.exceptionOrNull()?.message ?: "Failed"}")
+        }
+        val remaining = (unindexed.size - indexed).coerceAtLeast(0)
+        Triple(indexed, remaining, errors)
+    }
+
     companion object {
         private val GENERIC_PLACEHOLDER_REGEX = Regex("^(IMG|VID)_[0-9a-f]{12}\\..+$", RegexOption.IGNORE_CASE)
 
@@ -1204,6 +1500,29 @@ class VaultRepository(
             }
             val nextWidth = if (existing.width == 0 && remote.width > 0) remote.width else existing.width
             val nextHeight = if (existing.height == 0 && remote.height > 0) remote.height else existing.height
+            val nextLat = existing.latitude ?: remote.latitude
+            val nextLon = existing.longitude ?: remote.longitude
+            val nextPlace = existing.placeName.ifBlank { remote.placeName }
+            val nextCam = existing.cameraModel.ifBlank { remote.cameraModel }
+            val nextBurst = remote.burstGroupId.ifBlank { existing.burstGroupId }
+            val nextTagsJson = if (existing.aiTagsJson == "[]" && remote.aiTags.isNotEmpty()) {
+                JSONArray(remote.aiTags).toString()
+            } else existing.aiTagsJson
+            val nextCaption = existing.aiCaption.ifBlank { remote.aiCaption }
+            val nextCategory = existing.aiCategory.ifBlank { remote.aiCategory }
+            val nextScore = if (existing.aiIndexedAt == null && remote.aiIndexedAt != null) {
+                remote.aestheticScore
+            } else existing.aestheticScore
+            val nextHlStart = if (existing.highlightEndMs == 0L && remote.highlightEndMs > 0L) remote.highlightStartMs else existing.highlightStartMs
+            val nextHlEnd = if (existing.highlightEndMs == 0L && remote.highlightEndMs > 0L) remote.highlightEndMs else existing.highlightEndMs
+            val next3D = existing.is3DCapable || remote.is3DCapable
+            val nextBoxJson = if (existing.subjectBoxJson.isBlank() && !remote.subjectBox.isNullOrEmpty()) {
+                JSONArray(remote.subjectBox).toString()
+            } else existing.subjectBoxJson
+            val nextIndexedAt = existing.aiIndexedAt ?: remote.aiIndexedAt
+            val nextCapTs = if (authoritativeMetadata && remote.captureTimestamp > 0L && remote.captureTimestamp < existing.captureTimestamp) {
+                remote.captureTimestamp
+            } else existing.captureTimestamp
 
             val changed = nextPc != existing.pcSynced ||
                 nextHf != existing.hfSynced ||
@@ -1215,13 +1534,23 @@ class VaultRepository(
                 nextEncSize != existing.encryptedSizeBytes ||
                 nextDuration != existing.durationMs ||
                 nextWidth != existing.width ||
-                nextHeight != existing.height
+                nextHeight != existing.height ||
+                nextPlace != existing.placeName ||
+                nextCam != existing.cameraModel ||
+                nextBurst != existing.burstGroupId ||
+                nextCaption != existing.aiCaption ||
+                nextCategory != existing.aiCategory ||
+                nextTagsJson != existing.aiTagsJson ||
+                next3D != existing.is3DCapable ||
+                nextIndexedAt != existing.aiIndexedAt ||
+                nextCapTs != existing.captureTimestamp
 
             if (!changed) return null
 
             return existing.copy(
                 originalFilename = nextFilename,
                 mimeType = nextMime,
+                captureTimestamp = nextCapTs,
                 isVideo = nextIsVideo,
                 originalSizeBytes = nextOrigSize,
                 encryptedSizeBytes = nextEncSize,
@@ -1230,7 +1559,21 @@ class VaultRepository(
                 width = nextWidth,
                 height = nextHeight,
                 pcSynced = nextPc,
-                hfSynced = nextHf
+                hfSynced = nextHf,
+                latitude = nextLat,
+                longitude = nextLon,
+                placeName = nextPlace,
+                cameraModel = nextCam,
+                burstGroupId = nextBurst,
+                aiTagsJson = nextTagsJson,
+                aiCaption = nextCaption,
+                aiCategory = nextCategory,
+                aestheticScore = nextScore,
+                highlightStartMs = nextHlStart,
+                highlightEndMs = nextHlEnd,
+                is3DCapable = next3D,
+                subjectBoxJson = nextBoxJson,
+                aiIndexedAt = nextIndexedAt
             )
         }
     }

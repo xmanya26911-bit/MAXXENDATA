@@ -33,7 +33,11 @@ data class VaultPairingPayload(
     val githubManifestPath: String? = null,
     val githubPat: String? = null,
     val otaUrl: String? = null,
-    val otaAccessKey: String? = null
+    val otaAccessKey: String? = null,
+    val aiEnabled: Boolean? = null,
+    val aiApiBaseUrl: String? = null,
+    val aiApiKey: String? = null,
+    val aiModel: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -106,12 +110,17 @@ data class VaultSettingsSnapshot(
     val otaServerUrl: String,
     val otaAccessKey: String,
     val autoCheckUpdates: Boolean,
+    val aiEnabled: Boolean = true,
+    val aiApiBaseUrl: String = EncryptedVaultPreferences.DEFAULT_AI_BASE_URL,
+    val aiApiKey: String = "",
+    val aiModel: String = EncryptedVaultPreferences.DEFAULT_AI_MODEL,
     val themeConfig: VaultThemeConfig = VaultThemeConfig()
 ) {
     val isPcConfigured: Boolean get() = pcServerUrl.isNotBlank()
     val isHfConfigured: Boolean get() = hfBucket.isNotBlank() && hfAccessKey.isNotBlank() && hfSecretKey.isNotBlank()
     val isGithubConfigured: Boolean get() = githubOwner.isNotBlank() && githubRepo.isNotBlank() && githubPat.isNotBlank()
     val isOtaConfigured: Boolean get() = otaServerUrl.isNotBlank()
+    val isAiConfigured: Boolean get() = aiEnabled && aiApiKey.isNotBlank() && aiApiBaseUrl.isNotBlank()
 }
 
 class EncryptedVaultPreferences(context: Context) {
@@ -309,6 +318,22 @@ class EncryptedVaultPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
 
+    var aiEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AI_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_AI_ENABLED, value).apply()
+
+    var aiApiBaseUrl: String
+        get() = prefs.getString(KEY_AI_BASE_URL, DEFAULT_AI_BASE_URL).orEmpty().ifBlank { DEFAULT_AI_BASE_URL }
+        set(value) = prefs.edit().putString(KEY_AI_BASE_URL, value.trim().trimEnd('/').ifBlank { DEFAULT_AI_BASE_URL }).apply()
+
+    var aiApiKey: String
+        get() = prefs.getString(KEY_AI_API_KEY, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_AI_API_KEY, value.trim()).apply()
+
+    var aiModel: String
+        get() = prefs.getString(KEY_AI_MODEL, DEFAULT_AI_MODEL).orEmpty().ifBlank { DEFAULT_AI_MODEL }
+        set(value) = prefs.edit().putString(KEY_AI_MODEL, value.trim().ifBlank { DEFAULT_AI_MODEL }).apply()
+
     fun getThemeConfig(): VaultThemeConfig {
         val raw = prefs.getString(KEY_THEME_JSON, null)
         if (!raw.isNullOrBlank()) {
@@ -480,6 +505,10 @@ class EncryptedVaultPreferences(context: Context) {
             payload.githubPat?.let { if (it.isNotBlank()) githubPat = it }
             payload.otaUrl?.let { if (it.isNotBlank()) otaServerUrl = it }
             payload.otaAccessKey?.let { if (it.isNotBlank()) otaAccessKey = it }
+            payload.aiEnabled?.let { aiEnabled = it }
+            payload.aiApiBaseUrl?.let { if (it.isNotBlank()) aiApiBaseUrl = it }
+            payload.aiApiKey?.let { if (it.isNotBlank()) aiApiKey = it }
+            payload.aiModel?.let { if (it.isNotBlank()) aiModel = it }
             payload
         }
     }
@@ -515,6 +544,10 @@ class EncryptedVaultPreferences(context: Context) {
         otaServerUrl = otaServerUrl,
         otaAccessKey = otaAccessKey,
         autoCheckUpdates = autoCheckUpdates,
+        aiEnabled = aiEnabled,
+        aiApiBaseUrl = aiApiBaseUrl,
+        aiApiKey = aiApiKey,
+        aiModel = aiModel,
         themeConfig = getThemeConfig()
     )
 
@@ -562,5 +595,11 @@ class EncryptedVaultPreferences(context: Context) {
         private const val KEY_ACTIVE_PROFILE_ID = "vault_active_profile_id_v2"
         private const val KEY_PENDING_PC_DELETIONS = "pending_pc_deletions_v1"
         private const val KEY_DELETED_TOMBSTONES = "deleted_tombstones_v1"
+        private const val KEY_AI_ENABLED = "ai_enabled_v1"
+        private const val KEY_AI_BASE_URL = "ai_base_url_v1"
+        private const val KEY_AI_API_KEY = "ai_api_key_v1"
+        private const val KEY_AI_MODEL = "ai_model_v1"
+        const val DEFAULT_AI_BASE_URL = "https://api.bluesminds.com/v1"
+        const val DEFAULT_AI_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
     }
 }
