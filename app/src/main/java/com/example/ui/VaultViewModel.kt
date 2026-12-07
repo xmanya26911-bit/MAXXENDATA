@@ -107,6 +107,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _isDeleting = MutableStateFlow(false)
+    val isDeleting: StateFlow<Boolean> = _isDeleting.asStateFlow()
+
     private val _lockError = MutableStateFlow<String?>(null)
     val lockError: StateFlow<String?> = _lockError.asStateFlow()
 
@@ -357,6 +360,29 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val count = repo.storageManager.purgeStaging()
             refreshStorageAndFreeUp()
             _statusBanner.value = "Wiped $count ephemeral staging file(s)"
+        }
+    }
+
+    fun deleteMediaItemsEverywhere(
+        items: List<MediaItemEntity>,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        if (items.isEmpty() || _isDeleting.value) return
+        viewModelScope.launch {
+            _isDeleting.value = true
+            val res = repo.deleteMediaEverywhere(items)
+            _isDeleting.value = false
+            refreshStorageAndFreeUp()
+            res.fold(
+                onSuccess = { summary ->
+                    _statusBanner.value = summary.message
+                    onComplete(true)
+                },
+                onFailure = { err ->
+                    _statusBanner.value = "Delete failed: ${err.message}"
+                    onComplete(false)
+                }
+            )
         }
     }
 

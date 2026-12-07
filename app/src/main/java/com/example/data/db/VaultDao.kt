@@ -23,6 +23,15 @@ interface VaultDao {
     @Query("SELECT * FROM media_items WHERE dedupId = :dedupId LIMIT 1")
     suspend fun getByDedupId(dedupId: String): MediaItemEntity?
 
+    @Query("SELECT * FROM media_items WHERE LOWER(dedupId) = LOWER(:dedupId)")
+    suspend fun getAllByDedupId(dedupId: String): List<MediaItemEntity>
+
+    @Query("DELETE FROM media_items WHERE uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM media_items WHERE LOWER(dedupId) = LOWER(:dedupId)")
+    suspend fun deleteByDedupId(dedupId: String)
+
     @Query("SELECT * FROM media_items WHERE pc_synced = 0 AND local_stored = 1 ORDER BY captureTimestamp DESC")
     suspend fun getPendingPcSync(): List<MediaItemEntity>
 

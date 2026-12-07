@@ -225,6 +225,42 @@ class HuggingFaceS3Client {
         }
     }
 
+    suspend fun deleteObject(
+        config: HfS3Config,
+        objectKey: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${config.endpoint.trimEnd('/')}/${config.bucket}/$objectKey"
+            val req = signRequest(
+                method = "DELETE",
+                urlString = url,
+                config = config,
+                payloadSha256 = EMPTY_SHA256,
+                body = null
+            )
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful || resp.code == 404) {
+                    Unit
+                } else {
+                    val err = resp.body?.string().orEmpty().take(200)
+                    error("HF S3 DELETE HTTP ${resp.code}: $err")
+                }
+            }
+        }
+    }
+
+    suspend fun deleteVaultMedia(
+        config: HfS3Config,
+        dedupId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanId = dedupId.trim().lowercase()
+            deleteObject(config, config.blobKey(cleanId)).getOrThrow()
+            deleteObject(config, config.thumbKey(cleanId)).getOrThrow()
+            Unit
+        }
+    }
+
     suspend fun listVaultEntries(config: HfS3Config): Result<List<HfRemoteEntry>> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -419,6 +455,7 @@ class HuggingFaceS3Client {
         return when (method) {
             "PUT" -> builder.put(body ?: error("PUT requires body")).build()
             "HEAD" -> builder.head().build()
+            "DELETE" -> builder.delete().build()
             else -> builder.get().build()
         }
     }

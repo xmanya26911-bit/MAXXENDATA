@@ -153,6 +153,8 @@ class MediaImporter(
             )
 
             vaultDao.upsertMedia(entity)
+            prefs.removeDeletedTombstone(dedupId)
+            prefs.removePendingPcDeletions(listOf(dedupId))
             vaultDao.insertLog(
                 SyncLogEntity(
                     target = "LOCAL",

@@ -414,6 +414,47 @@ class EncryptedVaultPreferences(context: Context) {
         get() = prefs.getString(KEY_ACTIVE_PROFILE_ID, "preset_obsidian_glass") ?: "preset_obsidian_glass"
         set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, value).apply()
 
+    fun getPendingPcDeletions(): Set<String> =
+        prefs.getStringSet(KEY_PENDING_PC_DELETIONS, emptySet())
+            ?.map { it.trim().lowercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
+
+    fun addPendingPcDeletions(dedupIds: Collection<String>) {
+        if (dedupIds.isEmpty()) return
+        val next = (getPendingPcDeletions() + dedupIds.map { it.trim().lowercase() }.filter { it.isNotEmpty() }).toSet()
+        prefs.edit().putStringSet(KEY_PENDING_PC_DELETIONS, next).apply()
+    }
+
+    fun removePendingPcDeletions(dedupIds: Collection<String>) {
+        if (dedupIds.isEmpty()) return
+        val removeSet = dedupIds.map { it.trim().lowercase() }.toSet()
+        val next = getPendingPcDeletions().filterNot { it in removeSet }.toSet()
+        prefs.edit().putStringSet(KEY_PENDING_PC_DELETIONS, next).apply()
+    }
+
+    fun getDeletedTombstones(): Set<String> =
+        prefs.getStringSet(KEY_DELETED_TOMBSTONES, emptySet())
+            ?.map { it.trim().lowercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
+
+    fun addDeletedTombstones(dedupIds: Collection<String>) {
+        if (dedupIds.isEmpty()) return
+        val merged = (getDeletedTombstones() + dedupIds.map { it.trim().lowercase() }.filter { it.isNotEmpty() }).toList()
+        val capped = if (merged.size > 2000) merged.takeLast(2000).toSet() else merged.toSet()
+        prefs.edit().putStringSet(KEY_DELETED_TOMBSTONES, capped).apply()
+    }
+
+    fun removeDeletedTombstone(dedupId: String) {
+        val clean = dedupId.trim().lowercase()
+        if (clean.isEmpty()) return
+        val next = getDeletedTombstones().filterNot { it == clean }.toSet()
+        prefs.edit().putStringSet(KEY_DELETED_TOMBSTONES, next).apply()
+    }
+
     fun applyPairingJson(rawJson: String): Result<VaultPairingPayload> {
         return runCatching {
             val payload = pairingAdapter.fromJson(rawJson.trim())
@@ -519,5 +560,7 @@ class EncryptedVaultPreferences(context: Context) {
         private const val KEY_CUSTOMIZATION_JSON = "vault_customization_v2"
         private const val KEY_CUSTOM_PROFILES_JSON = "vault_custom_profiles_v2"
         private const val KEY_ACTIVE_PROFILE_ID = "vault_active_profile_id_v2"
+        private const val KEY_PENDING_PC_DELETIONS = "pending_pc_deletions_v1"
+        private const val KEY_DELETED_TOMBSTONES = "deleted_tombstones_v1"
     }
 }

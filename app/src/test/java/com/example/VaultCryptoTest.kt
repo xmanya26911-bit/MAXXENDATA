@@ -191,4 +191,26 @@ class VaultCryptoTest {
         assertTrue(healed.hfSynced)
         assertEquals(15_000L, healed.durationMs)
     }
+
+    @Test
+    fun `CompanionTimelineResponse parses deletedDedupIds tombstones and delete batch payload`() {
+        val moshi = com.squareup.moshi.Moshi.Builder()
+            .addLast(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory())
+            .build()
+        val timelineAdapter = moshi.adapter(com.example.data.network.CompanionTimelineResponse::class.java)
+        val raw = """{"items":[],"deletedDedupIds":["abc123def456","999888777666"]}"""
+        val parsed = timelineAdapter.fromJson(raw)!!
+        assertEquals(0, parsed.items.size)
+        assertEquals(listOf("abc123def456", "999888777666"), parsed.deletedDedupIds)
+
+        val deleteReqAdapter = moshi.adapter(com.example.data.network.CompanionDeleteBatchRequest::class.java)
+        val encodedReq = deleteReqAdapter.toJson(
+            com.example.data.network.CompanionDeleteBatchRequest(
+                dedupIds = listOf("abc123def456"),
+                alsoDeleteHf = true
+            )
+        )
+        assertTrue(encodedReq.contains("abc123def456"))
+        assertTrue(encodedReq.contains("alsoDeleteHf"))
+    }
 }

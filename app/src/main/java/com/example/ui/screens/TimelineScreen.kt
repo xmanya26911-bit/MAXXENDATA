@@ -1,13 +1,16 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,19 +36,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -58,6 +68,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +110,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TimelineScreen(
     viewModel: VaultViewModel,
@@ -112,6 +123,7 @@ fun TimelineScreen(
     val allItems by viewModel.allMedia.collectAsStateWithLifecycle()
     val activeFilter by viewModel.timelineFilter.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
     val cfg = LocalVaultCustomization.current
     val glass = LocalVaultGlassStyle.current
     val screenPad = cfg.screenPaddingDp.dp
@@ -123,6 +135,28 @@ fun TimelineScreen(
     var showImportSheet by remember { mutableStateOf(false) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var pendingCaptureMime by remember { mutableStateOf("image/jpeg") }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUuids by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+
+    val toggleSelect: (String) -> Unit = { uuid ->
+        selectedUuids = if (uuid in selectedUuids) selectedUuids - uuid else selectedUuids + uuid
+    }
+
+    val exitSelection: () -> Unit = {
+        selectionMode = false
+        selectedUuids = emptySet()
+        showBatchDeleteConfirm = false
+    }
+
+    LaunchedEffect(mediaItems) {
+        val visibleIds = mediaItems.map { it.uuid }.toSet()
+        selectedUuids = selectedUuids.filterTo(mutableSetOf()) { it in visibleIds }
+    }
+
+    BackHandler(enabled = selectionMode) {
+        exitSelection()
+    }
 
     // Zero-permission Android Photo Picker
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -175,8 +209,57 @@ fun TimelineScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header bar (honors standard | compact | minimal | hidden)
-            if (showHeader) {
+            // Selection action bar OR standard header bar
+            if (selectionMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = screenPad, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = exitSelection, enabled = !isDeleting) {
+                            Icon(Icons.Default.Close, contentDescription = "Cancel selection")
+                        }
+                        Text(
+                            text = "${selectedUuids.size} selected",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            enabled = !isDeleting && mediaItems.isNotEmpty(),
+                            onClick = {
+                                selectedUuids = if (selectedUuids.size == mediaItems.size) {
+                                    emptySet()
+                                } else {
+                                    mediaItems.map { it.uuid }.toSet()
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SelectAll,
+                                contentDescription = "Select all visible items"
+                            )
+                        }
+                        Button(
+                            enabled = !isDeleting && selectedUuids.isNotEmpty(),
+                            onClick = { showBatchDeleteConfirm = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier.testTag("timeline_batch_delete_button")
+                        ) {
+                            Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isDeleting) "Deleting…" else "Delete (${selectedUuids.size})")
+                        }
+                    }
+                }
+            } else if (showHeader) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,6 +284,18 @@ fun TimelineScreen(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (mediaItems.isNotEmpty()) {
+                            IconButton(
+                                onClick = { selectionMode = true },
+                                modifier = Modifier.testTag("timeline_select_mode_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Checklist,
+                                    contentDescription = "Select items to delete",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = onOpenThemeStudio,
                             modifier = Modifier.testTag("open_theme_studio_header_button")
@@ -230,6 +325,14 @@ fun TimelineScreen(
                         .padding(horizontal = screenPad, vertical = 2.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
+                    if (mediaItems.isNotEmpty()) {
+                        IconButton(
+                            onClick = { selectionMode = true },
+                            modifier = Modifier.testTag("timeline_select_mode_button")
+                        ) {
+                            Icon(Icons.Default.Checklist, contentDescription = "Select items to delete")
+                        }
+                    }
                     IconButton(
                         onClick = onOpenThemeStudio,
                         modifier = Modifier.testTag("open_theme_studio_header_button")
@@ -351,7 +454,16 @@ fun TimelineScreen(
                             EncryptedMediaListRow(
                                 item = media,
                                 viewModel = viewModel,
-                                onClick = { onMediaClick(media.uuid) }
+                                selectionMode = selectionMode,
+                                isSelected = media.uuid in selectedUuids,
+                                onClick = {
+                                    if (selectionMode) toggleSelect(media.uuid)
+                                    else onMediaClick(media.uuid)
+                                },
+                                onLongClick = {
+                                    if (!selectionMode) selectionMode = true
+                                    toggleSelect(media.uuid)
+                                }
                             )
                         }
                     }
@@ -386,7 +498,16 @@ fun TimelineScreen(
                             EncryptedMediaGridTile(
                                 item = media,
                                 viewModel = viewModel,
-                                onClick = { onMediaClick(media.uuid) }
+                                selectionMode = selectionMode,
+                                isSelected = media.uuid in selectedUuids,
+                                onClick = {
+                                    if (selectionMode) toggleSelect(media.uuid)
+                                    else onMediaClick(media.uuid)
+                                },
+                                onLongClick = {
+                                    if (!selectionMode) selectionMode = true
+                                    toggleSelect(media.uuid)
+                                }
                             )
                         }
                     }
@@ -497,13 +618,59 @@ fun TimelineScreen(
             }
         }
     }
+
+    if (showBatchDeleteConfirm && selectedUuids.isNotEmpty()) {
+        val chosenItems = mediaItems.filter { it.uuid in selectedUuids }
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) showBatchDeleteConfirm = false },
+            title = { Text("Delete ${chosenItems.size} Item(s) Everywhere?") },
+            text = {
+                Text(
+                    "Permanently delete ${chosenItems.size} selected photo(s)/video(s) from:\n\n" +
+                        "• Phone Vault (/storages)\n" +
+                        "• Windows PC Vault (D:\\MAXXENDATA)\n" +
+                        "• Hugging Face S3 Bucket\n\n" +
+                        "This removes the encrypted copies across all 3 locations."
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDeleting,
+                    onClick = {
+                        viewModel.deleteMediaItemsEverywhere(chosenItems) { ok ->
+                            showBatchDeleteConfirm = false
+                            if (ok) exitSelection()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(if (isDeleting) "Deleting…" else "Delete Everywhere (${chosenItems.size})")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = { showBatchDeleteConfirm = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EncryptedMediaGridTile(
     item: MediaItemEntity,
     viewModel: VaultViewModel,
-    onClick: () -> Unit
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
 ) {
     var thumbBitmap by remember(item.uuid) { mutableStateOf<ImageBitmap?>(null) }
     val cfg = LocalVaultCustomization.current
@@ -524,8 +691,14 @@ private fun EncryptedMediaGridTile(
             .aspectRatio(1f)
             .clip(tileShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(0.6.dp, glass.specularBorderBrush, tileShape)
-            .clickable(onClick = onClick)
+            .then(
+                if (isSelected) {
+                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, tileShape)
+                } else {
+                    Modifier.border(0.6.dp, glass.specularBorderBrush, tileShape)
+                }
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .testTag("media_tile_${item.uuid}")
     ) {
         if (thumbBitmap != null) {
@@ -612,14 +785,47 @@ private fun EncryptedMediaGridTile(
                 }
             }
         }
+
+        if (selectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary
+                        else Color.Black.copy(alpha = 0.55f)
+                    )
+                    .border(
+                        1.5.dp,
+                        if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EncryptedMediaListRow(
     item: MediaItemEntity,
     viewModel: VaultViewModel,
-    onClick: () -> Unit
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
 ) {
     var thumbBitmap by remember(item.uuid) { mutableStateOf<ImageBitmap?>(null) }
     val cfg = LocalVaultCustomization.current
@@ -632,7 +838,18 @@ private fun EncryptedMediaListRow(
         contentPadding = densityPaddingDp(cfg, 10),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(
+                if (isSelected) {
+                    Modifier.border(
+                        2.dp,
+                        MaterialTheme.colorScheme.primary,
+                        RoundedCornerShape(cfg.cornerRadiusDp.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .testTag("media_row_${item.uuid}")
     ) {
         Row(
@@ -675,7 +892,32 @@ private fun EncryptedMediaListRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color.Transparent
+                        )
+                        .border(
+                            1.5.dp,
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            } else if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MiniShieldDot(active = item.localStored, color = MaterialTheme.colorScheme.primary, desc = "Phone")
                     MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")

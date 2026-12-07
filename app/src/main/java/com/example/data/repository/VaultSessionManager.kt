@@ -46,4 +46,8 @@ class VaultSessionManager {
     fun putCachedThumbnail(uuid: String, bitmap: ImageBitmap) {
         thumbCache.put(uuid, bitmap)
     }
+
+    fun removeCachedThumbnail(uuid: String) {
+        thumbCache.remove(uuid)
+    }
 }

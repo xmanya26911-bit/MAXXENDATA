@@ -23,9 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -83,7 +87,9 @@ fun MediaViewerScreen(
     BackHandler(onBack = onBack)
 
     val item by viewModel.repo.observeMedia(uuid).collectAsStateWithLifecycle(initialValue = null)
+    val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
     var showMetadataSheet by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Black,
@@ -120,6 +126,19 @@ fun MediaViewerScreen(
                                 imageVector = Icons.Default.CloudDownload,
                                 contentDescription = "Save encrypted blob locally",
                                 tint = ElectricCyan
+                            )
+                        }
+                    }
+                    if (item != null) {
+                        IconButton(
+                            enabled = !isDeleting,
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier.testTag("viewer_delete_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = "Delete everywhere (Phone, PC & HF Bucket)",
+                                tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -228,9 +247,68 @@ fun MediaViewerScreen(
                         Text("Download Encrypted Blob to /storages")
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    enabled = !isDeleting,
+                    onClick = {
+                        showMetadataSheet = false
+                        showDeleteConfirm = true
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.DeleteForever, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Delete Everywhere (Phone + PC + HF Bucket)")
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showDeleteConfirm && item != null) {
+        val targetMedia = item!!
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) showDeleteConfirm = false },
+            title = { Text("Delete from All 3 Vaults?") },
+            text = {
+                Text(
+                    "Permanently delete \"${targetMedia.originalFilename}\" from:\n\n" +
+                        "• Phone Vault (/storages)\n" +
+                        "• Windows PC Vault (D:\\MAXXENDATA)\n" +
+                        "• Hugging Face S3 Bucket\n\n" +
+                        "This removes the encrypted copy across all 3 locations."
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDeleting,
+                    onClick = {
+                        viewModel.deleteMediaItemsEverywhere(listOf(targetMedia)) { ok ->
+                            showDeleteConfirm = false
+                            if (ok) onBack()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(if (isDeleting) "Deleting…" else "Delete Everywhere")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = { showDeleteConfirm = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

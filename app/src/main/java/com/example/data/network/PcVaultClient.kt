@@ -52,7 +52,23 @@ data class CompanionTimelineItem(
 
 @JsonClass(generateAdapter = true)
 data class CompanionTimelineResponse(
-    val items: List<CompanionTimelineItem> = emptyList()
+    val items: List<CompanionTimelineItem> = emptyList(),
+    val deletedDedupIds: List<String> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionDeleteBatchRequest(
+    val dedupIds: List<String>,
+    val alsoDeleteHf: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionDeleteBatchResponse(
+    val ok: Boolean = true,
+    val deletedCount: Int = 0,
+    val hfDeletedCount: Int = 0,
+    val deletedDedupIds: List<String> = emptyList(),
+    val hfErrors: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -81,6 +97,8 @@ class PcVaultClient {
     private val dedupRespAdapter = moshi.adapter(CheckDedupResponse::class.java)
     private val statusRespAdapter = moshi.adapter(UploadStatusResponse::class.java)
     private val timelineRespAdapter = moshi.adapter(CompanionTimelineResponse::class.java)
+    private val deleteReqAdapter = moshi.adapter(CompanionDeleteBatchRequest::class.java)
+    private val deleteRespAdapter = moshi.adapter(CompanionDeleteBatchResponse::class.java)
     private val profileAdapter = moshi.adapter(CompanionProfilePayload::class.java)
 
     private val discoveryClient = OkHttpClient.Builder()
@@ -288,10 +306,10 @@ class PcVaultClient {
         }
     }
 
-    suspend fun fetchCompanionTimeline(
+    suspend fun fetchCompanionTimelinePayload(
         baseUrl: String,
         authToken: String
-    ): Result<List<CompanionTimelineItem>> = withContext(Dispatchers.IO) {
+    ): Result<CompanionTimelineResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val url = "${normalizeBaseUrl(baseUrl)}/api/companion/timeline"
             val req = Request.Builder()
@@ -305,7 +323,40 @@ class PcVaultClient {
                 }
                 val raw = resp.body?.string().orEmpty()
                 val parsed = if (raw.isNotBlank()) timelineRespAdapter.fromJson(raw) else null
-                parsed?.items ?: emptyList()
+                parsed ?: CompanionTimelineResponse()
+            }
+        }
+    }
+
+    suspend fun fetchCompanionTimeline(
+        baseUrl: String,
+        authToken: String
+    ): Result<List<CompanionTimelineItem>> = fetchCompanionTimelinePayload(baseUrl, authToken)
+        .map { it.items }
+
+    suspend fun deleteCompanionMediaBatch(
+        baseUrl: String,
+        authToken: String,
+        dedupIds: List<String>,
+        alsoDeleteHf: Boolean = true
+    ): Result<CompanionDeleteBatchResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (dedupIds.isEmpty()) return@runCatching CompanionDeleteBatchResponse()
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/delete-batch"
+            val json = deleteReqAdapter.toJson(CompanionDeleteBatchRequest(dedupIds, alsoDeleteHf))
+            val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url(url)
+                .post(body)
+                .withAuth(authToken)
+                .build()
+            transferClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error("PC delete-batch failed: HTTP ${resp.code}")
+                }
+                val raw = resp.body?.string().orEmpty()
+                val parsed = if (raw.isNotBlank()) deleteRespAdapter.fromJson(raw) else null
+                parsed ?: CompanionDeleteBatchResponse(deletedCount = dedupIds.size)
             }
         }
     }

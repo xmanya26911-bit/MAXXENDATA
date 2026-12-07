@@ -57,6 +57,15 @@ data class HybridSyncSummary(
     val message: String = ""
 )
 
+data class DeleteEverywhereResult(
+    val deletedLocalCount: Int,
+    val pcDeleted: Boolean,
+    val pcQueuedOffline: Boolean,
+    val hfDeletedCount: Int,
+    val hfErrors: List<String>,
+    val message: String
+)
+
 class VaultRepository(
     private val context: Context,
     val vaultDao: VaultDao,
@@ -202,6 +211,7 @@ class VaultRepository(
                 }
 
                 val settings = prefs.snapshot()
+                flushPendingPcDeletions(settings)
                 var pcDedupSkipped = 0
                 var pcUploaded = 0
                 var pcChecked = 0
@@ -509,22 +519,178 @@ class VaultRepository(
         return repaired
     }
 
+    private suspend fun flushPendingPcDeletions(settings: VaultSettingsSnapshot): Boolean {
+        val pending = prefs.getPendingPcDeletions().toList()
+        if (pending.isEmpty() || !settings.isPcConfigured) return false
+        val res = pcClient.deleteCompanionMediaBatch(
+            baseUrl = settings.pcServerUrl,
+            authToken = settings.pcAuthToken,
+            dedupIds = pending,
+            alsoDeleteHf = settings.isHfConfigured
+        )
+        return if (res.isSuccess) {
+            prefs.removePendingPcDeletions(pending)
+            true
+        } else {
+            false
+        }
+    }
+
+    /**
+     * Deletes one or more items across ALL 3 vault layers:
+     * 1. Phone Vault (/storages/blobs, /storages/thumbs, thumbnail cache, Room DB)
+     * 2. Hugging Face S3 Bucket (blobs/<dedupId>.mxd & thumbs/<dedupId>.thumb.mxd)
+     * 3. Windows PC Vault D:\MAXXENDATA (immediate if reachable, or queued until next PC sync)
+     */
+    suspend fun deleteMediaEverywhere(items: List<MediaItemEntity>): Result<DeleteEverywhereResult> =
+        syncMutex.withLock {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val requestedDedupIds = items
+                        .map { it.dedupId.trim().lowercase() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                    val allMatchingEntities = buildList {
+                        val seenUuids = mutableSetOf<String>()
+                        items.forEach { entity ->
+                            if (seenUuids.add(entity.uuid)) add(entity)
+                        }
+                        requestedDedupIds.forEach { dId ->
+                            vaultDao.getAllByDedupId(dId).forEach { entity ->
+                                if (seenUuids.add(entity.uuid)) add(entity)
+                            }
+                        }
+                    }
+
+                    // Record tombstones & offline PC queue BEFORE deleting files so a mid-flight failure never resurrects
+                    prefs.addDeletedTombstones(requestedDedupIds)
+                    prefs.addPendingPcDeletions(requestedDedupIds)
+
+                    allMatchingEntities.forEach { entity ->
+                        VaultCrypto.secureWipeFile(storageManager.blobFile(entity.uuid))
+                        VaultCrypto.secureWipeFile(storageManager.thumbFile(entity.uuid))
+                        if (!entity.dedupId.equals(entity.uuid, ignoreCase = true)) {
+                            VaultCrypto.secureWipeFile(storageManager.blobFile(entity.dedupId))
+                            VaultCrypto.secureWipeFile(storageManager.thumbFile(entity.dedupId))
+                        }
+                        sessionManager.removeCachedThumbnail(entity.uuid)
+                        vaultDao.deleteByUuid(entity.uuid)
+                    }
+                    requestedDedupIds.forEach { vaultDao.deleteByDedupId(it) }
+
+                    val settings = prefs.snapshot()
+                    var hfDeletedCount = 0
+                    val hfErrors = mutableListOf<String>()
+                    if (settings.isHfConfigured && requestedDedupIds.isNotEmpty()) {
+                        val hfCfg = HfS3Config(
+                            endpoint = settings.hfEndpoint,
+                            bucket = settings.hfBucket,
+                            prefix = settings.hfPrefix,
+                            region = settings.hfRegion,
+                            accessKey = settings.hfAccessKey,
+                            secretKey = settings.hfSecretKey
+                        )
+                        val deleteSemaphore = Semaphore(6)
+                        val hfResults = coroutineScope {
+                            requestedDedupIds.map { dId ->
+                                async {
+                                    deleteSemaphore.withPermit {
+                                        dId to hfClient.deleteVaultMedia(hfCfg, dId)
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                        hfResults.forEach { (dId, res) ->
+                            if (res.isSuccess) {
+                                hfDeletedCount++
+                            } else {
+                                hfErrors.add("${dId.take(12)}: ${res.exceptionOrNull()?.message ?: "HF delete failed"}")
+                            }
+                        }
+                    }
+
+                    val pcDeleted = flushPendingPcDeletions(settings)
+                    val pcQueuedOffline = settings.isPcConfigured && !pcDeleted
+                    runCatching { rebuildLocalEncryptedManifestCache() }
+
+                    val count = maxOf(allMatchingEntities.size, requestedDedupIds.size)
+                    val summary = buildString {
+                        append("Deleted $count item(s) from Phone")
+                        if (pcDeleted) append(", PC D:\\")
+                        else if (pcQueuedOffline) append(" (PC queued offline)")
+                        if (settings.isHfConfigured) {
+                            if (hfErrors.isEmpty()) append(" & HF Bucket")
+                            else append(" • ${hfErrors.size} HF delete error(s)")
+                        }
+                    }
+                    vaultDao.insertLog(
+                        SyncLogEntity(
+                            target = "DELETE",
+                            message = summary,
+                            isError = hfErrors.isNotEmpty()
+                        )
+                    )
+
+                    DeleteEverywhereResult(
+                        deletedLocalCount = count,
+                        pcDeleted = pcDeleted,
+                        pcQueuedOffline = pcQueuedOffline,
+                        hfDeletedCount = hfDeletedCount,
+                        hfErrors = hfErrors,
+                        message = summary
+                    )
+                }
+            }
+        }
+
     private suspend fun syncRemoteTimelineToPhoneInternal(): Result<Int> {
         return runCatching {
             val settings = prefs.snapshot()
+            flushPendingPcDeletions(settings)
             var sourceLabel = ""
 
-            val pcItems = if (settings.isPcConfigured) {
-                pcClient.fetchCompanionTimeline(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
+            val pcPayload = if (settings.isPcConfigured) {
+                pcClient.fetchCompanionTimelinePayload(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
             } else {
                 null
             }
+            val pcItems = pcPayload?.items
 
-            val existingByDedup = vaultDao.getAllMediaOnce().associateBy { it.dedupId.lowercase() }
+            val tombstones = (prefs.getDeletedTombstones() +
+                (pcPayload?.deletedDedupIds?.map { it.trim().lowercase() }.orEmpty())).toSet()
+            if (!pcPayload?.deletedDedupIds.isNullOrEmpty()) {
+                prefs.addDeletedTombstones(pcPayload!!.deletedDedupIds)
+            }
 
-            val remoteList: List<RemoteSyncCandidate> = if (!pcItems.isNullOrEmpty()) {
+            val pcDedupSet = pcItems?.map { it.dedupId.trim().lowercase() }?.toSet()
+            val existingItems = vaultDao.getAllMediaOnce()
+            var removedCount = 0
+            for (local in existingItems) {
+                val cleanDedup = local.dedupId.trim().lowercase()
+                val tombstoned = cleanDedup in tombstones
+                // If PC replied cleanly with its full active timeline (or tombstones) and an item previously
+                // known to live on PC (pcSynced == true) is no longer there, mirror the deletion on Phone.
+                val missingFromAuthoritativePc = pcDedupSet != null &&
+                    (pcDedupSet.isNotEmpty() || tombstones.isNotEmpty()) &&
+                    local.pcSynced &&
+                    cleanDedup !in pcDedupSet
+                if (tombstoned || missingFromAuthoritativePc) {
+                    VaultCrypto.secureWipeFile(storageManager.blobFile(local.uuid))
+                    VaultCrypto.secureWipeFile(storageManager.thumbFile(local.uuid))
+                    sessionManager.removeCachedThumbnail(local.uuid)
+                    vaultDao.deleteByUuid(local.uuid)
+                    removedCount++
+                }
+            }
+
+            val survivingExisting = if (removedCount > 0) vaultDao.getAllMediaOnce() else existingItems
+            val existingByDedup = survivingExisting.associateBy { it.dedupId.lowercase() }
+
+            val remoteList: List<RemoteSyncCandidate> = if (!pcItems.isNullOrEmpty() || (pcItems != null && tombstones.isNotEmpty())) {
                 sourceLabel = "PC D:\\"
-                pcItems.map { RemoteSyncCandidate(item = it, authoritativeMetadata = true) }
+                pcItems
+                    .filter { it.dedupId.trim().lowercase() !in tombstones }
+                    .map { RemoteSyncCandidate(item = it, authoritativeMetadata = true) }
             } else if (settings.isHfConfigured) {
                 sourceLabel = "HF Bucket"
                 val hfCfg = HfS3Config(
@@ -536,6 +702,7 @@ class VaultRepository(
                     secretKey = settings.hfSecretKey
                 )
                 val hfEntries = hfClient.listVaultEntries(hfCfg).getOrThrow()
+                    .filter { it.dedupId.trim().lowercase() !in tombstones }
                 val masterKey = sessionManager.getMasterKeyCopy()
                 try {
                     val peekSemaphore = Semaphore(10)
@@ -599,7 +766,17 @@ class VaultRepository(
                 emptyList()
             }
 
-            if (remoteList.isEmpty()) return@runCatching 0
+            if (remoteList.isEmpty()) {
+                if (removedCount > 0) {
+                    vaultDao.insertLog(
+                        SyncLogEntity(
+                            target = if (sourceLabel == "HF Bucket") "HF" else "PC",
+                            message = "Removed $removedCount item(s) deleted from vault"
+                        )
+                    )
+                }
+                return@runCatching removedCount
+            }
 
             val toUpsert = mutableListOf<MediaItemEntity>()
             var addedCount = 0
@@ -650,20 +827,22 @@ class VaultRepository(
 
             if (toUpsert.isNotEmpty()) {
                 vaultDao.upsertAll(toUpsert)
-                if (addedCount > 0 || repairedCount > 0) {
-                    vaultDao.insertLog(
-                        SyncLogEntity(
-                            target = if (sourceLabel == "HF Bucket") "HF" else "PC",
-                            message = buildString {
-                                if (addedCount > 0) append("Indexed $addedCount existing item(s) onto phone timeline from $sourceLabel")
-                                if (addedCount > 0 && repairedCount > 0) append(" • ")
-                                if (repairedCount > 0) append("Repaired media type for $repairedCount item(s)")
-                            }
-                        )
-                    )
-                }
             }
-            addedCount + repairedCount
+            if (addedCount > 0 || repairedCount > 0 || removedCount > 0) {
+                vaultDao.insertLog(
+                    SyncLogEntity(
+                        target = if (sourceLabel == "HF Bucket") "HF" else "PC",
+                        message = buildString {
+                            val parts = mutableListOf<String>()
+                            if (addedCount > 0) parts.add("Indexed $addedCount existing item(s) onto phone timeline from $sourceLabel")
+                            if (repairedCount > 0) parts.add("Repaired media type for $repairedCount item(s)")
+                            if (removedCount > 0) parts.add("Removed $removedCount deleted item(s)")
+                            append(parts.joinToString(" • "))
+                        }
+                    )
+                )
+            }
+            addedCount + repairedCount + removedCount
         }
     }
 
