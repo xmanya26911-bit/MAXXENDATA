@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MovieCreation
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
@@ -56,6 +55,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -87,6 +87,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -101,15 +103,15 @@ import com.example.R
 import com.example.data.db.MediaItemEntity
 import com.example.ui.TimelineFilter
 import com.example.ui.VaultViewModel
-import com.example.ui.theme.AzureCloud
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalVaultCustomization
 import com.example.ui.theme.LocalVaultGlassStyle
+import com.example.ui.theme.PlatinumTint
+import com.example.ui.theme.PureBlack
+import com.example.ui.theme.PureWhite
 import com.example.ui.theme.VaultActionButton
 import com.example.ui.theme.VaultOutlinedActionButton
-import com.example.ui.theme.VioletLedger
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
 import java.io.File
@@ -253,7 +255,7 @@ fun TimelineScreen(
                             Icon(
                                 imageVector = Icons.Default.MovieCreation,
                                 contentDescription = "Create Highlight Reel from selection",
-                                tint = ElectricCyan
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         IconButton(
@@ -298,17 +300,34 @@ fun TimelineScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = formatHeadingText("MAXXENDATA", cfg),
-                            style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
-                        )
-                        if (cfg.headerStyle != "minimal") {
-                            Text(
-                                text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PureBlack)
+                                .border(0.8.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_maxxen_emblem),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = formatHeadingText("MAXXENDATA", cfg),
+                                style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                            )
+                            if (cfg.headerStyle != "minimal") {
+                                Text(
+                                    text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -329,8 +348,8 @@ fun TimelineScreen(
                             modifier = Modifier.testTag("open_theme_studio_header_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Palette,
-                                contentDescription = "Liquid Glass Theme Studio",
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Appearance & Layout Studio",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -365,7 +384,7 @@ fun TimelineScreen(
                         onClick = onOpenThemeStudio,
                         modifier = Modifier.testTag("open_theme_studio_header_button")
                     ) {
-                        Icon(Icons.Default.Palette, contentDescription = "Theme Studio", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Tune, contentDescription = "Appearance & Layout Studio", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(
                         onClick = { viewModel.lockVault() },
@@ -403,7 +422,7 @@ fun TimelineScreen(
                                         Icon(
                                             Icons.Default.AutoAwesome,
                                             contentDescription = "Expand with Nemotron AI",
-                                            tint = ElectricCyan
+                                            tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                     IconButton(onClick = { viewModel.setSearchQuery("") }) {
@@ -431,7 +450,7 @@ fun TimelineScreen(
                                 Icon(
                                     Icons.Default.AutoAwesome,
                                     contentDescription = null,
-                                    tint = ElectricCyan,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -462,7 +481,7 @@ fun TimelineScreen(
                                         Icons.Default.AutoAwesome,
                                         contentDescription = "AI Index next 10 photos/videos",
                                         modifier = Modifier.size(18.dp),
-                                        tint = ElectricCyan
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                                 TextButton(
@@ -527,6 +546,7 @@ fun TimelineScreen(
                             painter = painterResource(id = R.drawable.img_empty_vault_1796274069606),
                             contentDescription = "Empty encrypted vault",
                             contentScale = ContentScale.Crop,
+                            colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
                             modifier = Modifier
                                 .size(200.dp, 150.dp)
                                 .clip(RoundedCornerShape(20.dp))
@@ -689,7 +709,7 @@ fun TimelineScreen(
                     headlineContent = { Text("Pick Photos & Videos (Gallery)") },
                     supportingContent = { Text("Zero-permission Android Photo Picker • Streaming AES-256-GCM") },
                     leadingContent = {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = ElectricCyan)
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
                     modifier = Modifier
                         .clickable {
@@ -704,7 +724,7 @@ fun TimelineScreen(
                     headlineContent = { Text("Take Encrypted Photo") },
                     supportingContent = { Text("Captures directly to /storages/staging and wipes plaintext") },
                     leadingContent = {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = ElectricCyan)
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
                     modifier = Modifier
                         .clickable {
@@ -725,7 +745,7 @@ fun TimelineScreen(
                     headlineContent = { Text("Record Encrypted Video") },
                     supportingContent = { Text("Streaming HMAC-SHA256 dedupId prevents OOM on 4K video") },
                     leadingContent = {
-                        Icon(Icons.Default.Videocam, contentDescription = null, tint = ElectricCyan)
+                        Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     },
                     modifier = Modifier
                         .clickable {
@@ -747,7 +767,7 @@ fun TimelineScreen(
                         headlineContent = { Text("Scan Watched Camera/DCIM Folder") },
                         supportingContent = { Text("Imports new media from your selected SAF folder") },
                         leadingContent = {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = EmeraldShield)
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
                         modifier = Modifier
                             .clickable {
@@ -901,7 +921,7 @@ private fun MemoryCarouselCard(
                     else -> "MEMORY"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan,
+                color = PlatinumTint,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
@@ -929,7 +949,7 @@ private fun MemoryCarouselCard(
             Text(
                 text = cluster.dateLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan,
+                color = ChromeSilver,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1057,7 +1077,7 @@ private fun EncryptedMediaGridTile(
                 Text(
                     text = if (item.burstGroupId.isNotBlank()) "BURST" else "3D",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan,
+                    color = PureWhite,
                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                 )
             }
@@ -1066,7 +1086,7 @@ private fun EncryptedMediaGridTile(
         // 3-Shield Protection Badge (bottom-right): Phone, PC D:\, HF Bucket
         if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
             Surface(
-                color = Color.Black.copy(alpha = 0.74f),
+                color = Color.Black.copy(alpha = 0.78f),
                 shape = badgeShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1078,9 +1098,9 @@ private fun EncryptedMediaGridTile(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MiniShieldDot(active = item.localStored, color = MaterialTheme.colorScheme.primary, desc = "Phone")
-                    MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
-                    MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
+                    MiniShieldDot(active = item.localStored, color = PureWhite, desc = "Phone")
+                    MiniShieldDot(active = item.pcSynced, color = PlatinumTint, desc = "PC D:\\")
+                    MiniShieldDot(active = item.hfSynced, color = ChromeSilver, desc = "HF Bucket")
                 }
             }
         }
@@ -1219,8 +1239,8 @@ private fun EncryptedMediaListRow(
             } else if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MiniShieldDot(active = item.localStored, color = MaterialTheme.colorScheme.primary, desc = "Phone")
-                    MiniShieldDot(active = item.pcSynced, color = EmeraldShield, desc = "PC D:\\")
-                    MiniShieldDot(active = item.hfSynced, color = AzureCloud, desc = "HF Bucket")
+                    MiniShieldDot(active = item.pcSynced, color = PlatinumTint, desc = "PC D:\\")
+                    MiniShieldDot(active = item.hfSynced, color = ChromeSilver, desc = "HF Bucket")
                 }
             }
         }

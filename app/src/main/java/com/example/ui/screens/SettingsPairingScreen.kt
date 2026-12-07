@@ -31,11 +31,11 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -69,13 +69,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.crypto.KdfAlgorithm
 import com.example.ui.VaultViewModel
-import com.example.ui.theme.AzureCloud
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalVaultCustomization
 import com.example.ui.theme.LocalVaultGlassStyle
-import com.example.ui.theme.VioletLedger
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
 import kotlin.math.roundToInt
@@ -188,12 +184,12 @@ fun SettingsPairingScreen(
         orderedSections.forEach { sectionKey ->
             when (sectionKey) {
                 "studio" -> item(key = "section_studio") {
-                    SectionCard(title = formatHeadingText("100% Customization Ecosystem", cfg), icon = {
-                        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    SectionCard(title = formatHeadingText("Monochrome Appearance & Layout", cfg), icon = {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }) {
-                        val activeProfileName = savedProfiles.firstOrNull { it.id == activeProfileId }?.name ?: "Custom Profile"
+                        val activeProfileName = savedProfiles.firstOrNull { it.id == activeProfileId }?.name ?: "Obsidian Monochrome"
                         Text(
-                            text = "Customize themes, colour wheel (Hex/RGB/HSL), navigation position, grid/list layout, typography, components, animations, accessibility, and profiles.",
+                            text = "Customize black & white finish (Obsidian, AMOLED, Paper White), navigation bar position, grid/list layout, typography, components, animations, and profiles.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -205,24 +201,17 @@ fun SettingsPairingScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(20.dp)
                                     .clip(CircleShape)
-                                    .background(glass.primary)
-                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                                    .background(Color.Black)
+                                    .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(20.dp)
                                     .clip(CircleShape)
-                                    .background(glass.secondary)
-                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(glass.surfaceTint)
-                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                                    .background(Color.White)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
@@ -240,9 +229,9 @@ fun SettingsPairingScreen(
                                 .height(glass.buttonHeight)
                                 .testTag("open_theme_studio_button")
                         ) {
-                            Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Open Customization & Colour Wheel Studio")
+                            Text("Open Appearance & Layout Studio")
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -411,7 +400,7 @@ fun SettingsPairingScreen(
                 }
                 "pc" -> item(key = "section_pc") {
                     SectionCard(title = formatHeadingText("Primary: Windows PC (D:\\MAXXENDATA)", cfg), icon = {
-                        Icon(Icons.Default.Computer, contentDescription = null, tint = EmeraldShield)
+                        Icon(Icons.Default.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }) {
                         OutlinedTextField(
                             value = pcUrl,
@@ -468,7 +457,7 @@ fun SettingsPairingScreen(
                 }
                 "hf" -> item(key = "section_hf") {
                     SectionCard(title = formatHeadingText("Fallback: Hugging Face S3 Bucket", cfg), icon = {
-                        Icon(Icons.Default.Cloud, contentDescription = null, tint = AzureCloud)
+                        Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }) {
                         OutlinedTextField(
                             value = hfEndpoint,
@@ -641,7 +630,7 @@ fun SettingsPairingScreen(
                 "ota" -> item(key = "section_ota") {
                     Column(verticalArrangement = Arrangement.spacedBy(listGap)) {
                         SectionCard(title = formatHeadingText("AI Memories Studio (Nemotron)", cfg), icon = {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElectricCyan)
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }) {
                             PolicySwitchRow(
                                 title = "Enable Nemotron Omni Vision",
@@ -701,7 +690,7 @@ fun SettingsPairingScreen(
                         }
 
                         SectionCard(title = formatHeadingText("App Auto-Updates (Vercel OTA)", cfg), icon = {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = EmeraldShield)
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }) {
                         Text(
                             text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",

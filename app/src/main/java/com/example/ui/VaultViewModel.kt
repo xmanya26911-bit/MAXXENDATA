@@ -939,7 +939,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         _themeConfig.value = saved.toLegacyThemeConfig()
         refreshSettingsAndStorage()
         syncProfileInBackground()
-        _statusBanner.value = "Saved customization (${saved.primaryHex})"
+        _statusBanner.value = "Saved monochrome appearance (${saved.appearanceMode})"
     }
 
     fun undoCustomization(): Boolean {
