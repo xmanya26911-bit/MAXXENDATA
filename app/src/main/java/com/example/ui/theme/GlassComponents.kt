@@ -108,15 +108,15 @@ fun LiquidGlassBackdrop(
     val cfg = LocalVaultCustomization.current
 
     val baseBg = when {
-        glass.isAmoled -> Color.Black
-        glass.isDark -> lerp(ObsidianBg, glass.surfaceTint, 0.75f)
-        else -> lerp(LightBg, glass.surfaceTint, 0.16f)
+        glass.isAmoled -> PureBlack
+        glass.isDark -> lerp(ObsidianBg, glass.surfaceTint, 0.55f)
+        else -> lerp(LightBg, PureWhite, 0.35f)
     }
 
     val glowAlpha = if (glass.isAmoled) {
-        (0.06f + glass.glassIntensity * 0.12f).coerceIn(0.04f, 0.22f)
+        0.04f
     } else {
-        (0.14f + glass.glassIntensity * 0.26f).coerceIn(0.08f, 0.44f)
+        (0.08f + glass.glassIntensity * 0.14f).coerceIn(0.05f, 0.24f)
     } * (if (cfg.reducedMotion) 0.6f else (0.5f + cfg.motionIntensity * 0.5f))
 
     val blurDp = (18f + glass.blurIntensity * 42f).dp
@@ -126,12 +126,13 @@ fun LiquidGlassBackdrop(
             .fillMaxSize()
             .background(baseBg)
             .drawBehind {
-                if (glass.gradientEnabled) {
+                if (glass.gradientEnabled && !glass.isAmoled) {
+                    val mistTint = if (glass.isDark) PureWhite else PureBlack
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 baseBg,
-                                lerp(baseBg, glass.primary, glowAlpha * 0.35f),
+                                lerp(baseBg, mistTint, glowAlpha * 0.14f),
                                 baseBg
                             )
                         )
@@ -145,6 +146,8 @@ fun LiquidGlassBackdrop(
             } else {
                 Modifier
             }
+            val mistColor = if (glass.isDark) PureWhite else PureBlack
+            val mistAlpha = if (glass.isDark) glowAlpha * 0.16f else glowAlpha * 0.08f
 
             Box(
                 modifier = Modifier
@@ -155,7 +158,7 @@ fun LiquidGlassBackdrop(
                     .background(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                glass.primary.copy(alpha = glowAlpha),
+                                mistColor.copy(alpha = mistAlpha),
                                 Color.Transparent
                             )
                         ),
@@ -172,24 +175,7 @@ fun LiquidGlassBackdrop(
                     .background(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                glass.secondary.copy(alpha = glowAlpha * 0.9f),
-                                Color.Transparent
-                            )
-                        ),
-                        shape = CircleShape
-                    )
-            )
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = 20.dp, y = 80.dp)
-                    .size(240.dp)
-                    .then(orbModifierBase)
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                glass.accent.copy(alpha = glowAlpha * 0.72f),
+                                ChromeSilver.copy(alpha = mistAlpha * 0.85f),
                                 Color.Transparent
                             )
                         ),

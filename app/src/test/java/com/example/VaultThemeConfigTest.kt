@@ -18,11 +18,11 @@ import org.junit.Test
 class VaultThemeConfigTest {
 
     @Test
-    fun `normalizes hex colors and clamps glass physics ranges`() {
+    fun `normalizes monochrome hex colors and clamps glass physics ranges`() {
         val raw = VaultThemeConfig(
-            primaryHex = "  ff00aa ",
-            secondaryHex = "not-a-hex",
-            surfaceTintHex = "#123456",
+            primaryHex = "  ff00aa ", // chromatic falls back cleanly to monochrome B&W
+            secondaryHex = "#D4D4D4",
+            surfaceTintHex = "#121214",
             glassIntensity = 1.8f,
             cornerRadiusDp = 99,
             blurIntensity = -0.3f,
@@ -30,9 +30,9 @@ class VaultThemeConfigTest {
         )
         val clean = raw.normalized()
 
-        assertEquals("#FF00AA", clean.primaryHex)
-        assertEquals(VaultThemeConfig.DEFAULT_SECONDARY_HEX, clean.secondaryHex)
-        assertEquals("#123456", clean.surfaceTintHex)
+        assertEquals(VaultThemeConfig.DEFAULT_PRIMARY_HEX, clean.primaryHex)
+        assertEquals("#D4D4D4", clean.secondaryHex)
+        assertEquals("#121212", clean.surfaceTintHex)
         assertEquals(1.0f, clean.glassIntensity, 0.001f)
         assertEquals(28, clean.cornerRadiusDp)
         assertEquals(0.0f, clean.blurIntensity, 0.001f)
@@ -41,39 +41,41 @@ class VaultThemeConfigTest {
 
     @Test
     fun `parses valid hex and picks readable contrast foreground`() {
-        val brightYellow = parseHexColorOrDefault("#FFEE55", Color.Black)
-        val deepNavy = parseHexColorOrDefault("#09111E", Color.White)
-        val invalid = parseHexColorOrDefault("zzzzzz", Color.Cyan)
+        val brightWhite = parseHexColorOrDefault("#FFFFFF", Color.Black)
+        val deepBlack = parseHexColorOrDefault("#09090B", Color.White)
+        val invalid = parseHexColorOrDefault("zzzzzz", Color.White)
 
-        assertEquals(Color(0xFFFFEE55), brightYellow)
-        assertEquals(Color(0xFF09111E), deepNavy)
-        assertEquals(Color.Cyan, invalid)
+        assertEquals(Color(0xFFFFFFFF), brightWhite)
+        assertEquals(Color(0xFF09090B), deepBlack)
+        assertEquals(Color.White, invalid)
 
-        assertEquals(Color(0xFF071018), contrastForeground(brightYellow))
-        assertEquals(Color.White, contrastForeground(deepNavy))
+        assertEquals(Color.Black, contrastForeground(brightWhite))
+        assertEquals(Color.White, contrastForeground(deepBlack))
     }
 
     @Test
-    fun `dynamic color scheme reflects customized primary and secondary`() {
+    fun `dynamic monochrome color scheme reflects pure white and silver on dark`() {
         val cfg = VaultThemeConfig(
-            primaryHex = "#A855F7",
-            secondaryHex = "#F472B6",
-            surfaceTintHex = "#120A21",
+            primaryHex = "#FFFFFF",
+            secondaryHex = "#D4D4D4",
+            surfaceTintHex = "#090909",
             glassIntensity = 0.85f,
             cornerRadiusDp = 24,
             blurIntensity = 0.90f,
             darkMode = "dark"
         )
         val scheme = buildDynamicVaultColorScheme(cfg, isDark = true)
-        assertEquals(Color(0xFFA855F7), scheme.primary)
-        assertEquals(Color(0xFFF472B6), scheme.secondary)
+        assertEquals(Color(0xFFFFFFFF), scheme.primary)
+        assertEquals(Color(0xFFD4D4D4), scheme.secondary)
         assertNotEquals(1.0f, scheme.surface.alpha, 0.01f)
     }
 
     @Test
-    fun `full customization normalizes partial lists and invalid ranges safely`() {
+    fun `full customization normalizes partial lists, invalid ranges, and legacy v2 colors safely`() {
         val broken = VaultCustomizationConfig(
+            schemaVersion = 2,
             appearanceMode = "invalid_mode",
+            primaryHex = "#00E5C3",
             navPosition = "nowhere",
             navOrder = listOf("settings", "bogus"),
             backupWidgetOrder = listOf("logs"),
@@ -85,7 +87,9 @@ class VaultThemeConfigTest {
             textPrimaryHex = "not-hex"
         ).normalized()
 
+        assertEquals(VaultCustomizationConfig.CURRENT_SCHEMA_VERSION, broken.schemaVersion)
         assertEquals("dark", broken.appearanceMode)
+        assertEquals("#FFFFFF", broken.primaryHex)
         assertEquals("bottom", broken.navPosition)
         assertEquals(listOf("settings", "timeline", "backup"), broken.navOrder)
         assertEquals(listOf("logs", "sync_engine", "storages", "free_up", "queue"), broken.backupWidgetOrder)
@@ -101,7 +105,7 @@ class VaultThemeConfigTest {
     fun `amoled mode produces pure black background and dynamic typography scales cleanly`() {
         val amoled = VaultCustomizationConfig(
             appearanceMode = "amoled",
-            primaryHex = "#FF2D55",
+            primaryHex = "#FFFFFF",
             fontScale = 1.2f,
             lineHeightScale = 1.15f,
             contentDensity = "compact",
@@ -111,7 +115,7 @@ class VaultThemeConfigTest {
         val typo = buildDynamicTypography(amoled)
 
         assertEquals(Color.Black, scheme.background)
-        assertEquals(Color(0xFFFF2D55), scheme.primary)
+        assertEquals(Color.White, scheme.primary)
         assertTrue(typo.bodyLarge.fontSize.value > 17f)
         assertEquals(0, vaultAnimMs(250, amoled))
         assertTrue(densityPaddingDp(amoled, 16).value < 13f)
