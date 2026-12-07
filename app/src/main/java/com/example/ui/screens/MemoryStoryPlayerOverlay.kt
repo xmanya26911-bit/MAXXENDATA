@@ -280,7 +280,7 @@ fun MemoryStoryPlayerOverlay(
                         Icon(
                             Icons.Default.AutoAwesome,
                             contentDescription = null,
-                            tint = Color(0xFF38BDF8),
+                            tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))

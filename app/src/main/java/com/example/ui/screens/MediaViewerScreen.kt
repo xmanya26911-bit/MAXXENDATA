@@ -69,10 +69,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.example.data.db.MediaItemEntity
 import com.example.ui.VaultViewModel
-import com.example.ui.theme.AzureCloud
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.EmeraldShield
-import com.example.ui.theme.VioletLedger
+import com.example.ui.theme.ChromeSilver
+import com.example.ui.theme.PlatinumTint
+import com.example.ui.theme.PureWhite
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -127,7 +126,7 @@ fun MediaViewerScreen(
                             Icon(
                                 imageVector = Icons.Default.CloudDownload,
                                 contentDescription = "Save encrypted blob locally",
-                                tint = ElectricCyan
+                                tint = PureWhite
                             )
                         }
                     }
@@ -140,7 +139,7 @@ fun MediaViewerScreen(
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = "Index with Nemotron AI",
-                                tint = ElectricCyan
+                                tint = PureWhite
                             )
                         }
                         IconButton(
@@ -181,7 +180,7 @@ fun MediaViewerScreen(
         ) {
             val media = item
             if (media == null) {
-                CircularProgressIndicator(color = ElectricCyan)
+                CircularProgressIndicator(color = PureWhite)
             } else if (media.isVideo) {
                 DecryptedVideoPlayer(media = media, viewModel = viewModel)
             } else {
@@ -214,13 +213,13 @@ fun MediaViewerScreen(
                 Text(
                     text = "3-SHIELD PROTECTION STATUS (${media.protectionCount}/3)",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ElectricCyan
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(10.dp))
 
-                ShieldRow("Phone (/storages)", media.localStored, ElectricCyan)
-                ShieldRow("Windows PC (D:\\MAXXENDATA)", media.pcSynced, EmeraldShield)
-                ShieldRow("Hugging Face Bucket", media.hfSynced, AzureCloud)
+                ShieldRow("Phone (/storages)", media.localStored, MaterialTheme.colorScheme.primary)
+                ShieldRow("Windows PC (D:\\MAXXENDATA)", media.pcSynced, PlatinumTint)
+                ShieldRow("Hugging Face Bucket", media.hfSynced, ChromeSilver)
 
                 Spacer(Modifier.height(16.dp))
                 Surface(
@@ -236,7 +235,7 @@ fun MediaViewerScreen(
                                     media.cameraModel.takeIf { it.isNotBlank() }
                                 ).joinToString(" • "),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = ElectricCyan
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.height(4.dp))
                         }
@@ -407,7 +406,7 @@ private fun PinchToZoomDecryptedImage(
         }
         bitmap == null -> {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = ElectricCyan)
+                CircularProgressIndicator(color = PureWhite)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = "Decrypting MXD1 AES-256-GCM…",
@@ -483,7 +482,7 @@ private fun DecryptedVideoPlayer(
         }
         tempVideoFile == null -> {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = ElectricCyan)
+                CircularProgressIndicator(color = PureWhite)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = "Streaming MXD1 decryption to ephemeral buffer…",

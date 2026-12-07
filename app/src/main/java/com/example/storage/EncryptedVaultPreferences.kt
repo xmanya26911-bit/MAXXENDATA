@@ -64,17 +64,12 @@ data class VaultThemeConfig(
     )
 
     companion object {
-        const val DEFAULT_PRIMARY_HEX = "#00E5C3"
-        const val DEFAULT_SECONDARY_HEX = "#38BDF8"
-        const val DEFAULT_SURFACE_TINT_HEX = "#0B1117"
+        const val DEFAULT_PRIMARY_HEX = "#FFFFFF"
+        const val DEFAULT_SECONDARY_HEX = "#D4D4D4"
+        const val DEFAULT_SURFACE_TINT_HEX = "#090909"
 
         fun normalizeHex(raw: String?, fallback: String): String {
-            val cleaned = raw?.trim()?.removePrefix("#")?.uppercase().orEmpty()
-            return if (cleaned.length == 6 && cleaned.all { it in '0'..'9' || it in 'A'..'F' }) {
-                "#$cleaned"
-            } else {
-                fallback
-            }
+            return VaultCustomizationConfig.normalizeMonochromeHex(raw, fallback)
         }
     }
 }
@@ -359,9 +354,15 @@ class EncryptedVaultPreferences(context: Context) {
     fun getCustomizationConfig(): VaultCustomizationConfig {
         val raw = prefs.getString(KEY_CUSTOMIZATION_JSON, null)
         if (!raw.isNullOrBlank()) {
-            runCatching { customAdapter.fromJson(raw)?.normalized() }
+            runCatching { customAdapter.fromJson(raw) }
                 .getOrNull()
-                ?.let { return it }
+                ?.let { loaded ->
+                    val normalized = loaded.normalized()
+                    if (loaded.schemaVersion < VaultCustomizationConfig.CURRENT_SCHEMA_VERSION) {
+                        saveCustomizationConfig(normalized)
+                    }
+                    return normalized
+                }
         }
         // Seamless migration from v1.0.7 VaultThemeConfig
         val legacyRaw = prefs.getString(KEY_THEME_JSON, null)

@@ -26,7 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -282,18 +282,18 @@ fun ThemeStudioScreen(
                         )
                     }
                     Icon(
-                        imageVector = Icons.Default.Palette,
+                        imageVector = Icons.Default.Tune,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Customization OS Studio",
+                            text = "Appearance & Layout Studio",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "100% Live Control • Saved Auto",
+                            text = "Monochrome B&W • Live Control",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

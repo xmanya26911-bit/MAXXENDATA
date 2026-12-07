@@ -64,8 +64,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.storage.VaultSettingsSnapshot
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ChromeSilver
+import com.example.ui.theme.PureBlack
 
 @Composable
 fun VaultLockScreen(
@@ -106,12 +106,13 @@ fun VaultLockScreen(
                 Box(
                     modifier = Modifier
                         .size(124.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(PureBlack)
+                        .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_vault_emblem_1796274068321),
-                        contentDescription = "MAXXENDATA Cryptographic Vault Core",
+                        painter = painterResource(id = R.drawable.ic_maxxen_emblem),
+                        contentDescription = "MAXXENDATA Logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -157,7 +158,7 @@ fun VaultLockScreen(
                         Icon(
                             imageVector = Icons.Default.Key,
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -262,7 +263,7 @@ fun VaultLockScreen(
                             .testTag("biometric_unlock_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = ElectricCyan
+                            contentColor = MaterialTheme.colorScheme.primary
                         )
                     ) {
                         Icon(

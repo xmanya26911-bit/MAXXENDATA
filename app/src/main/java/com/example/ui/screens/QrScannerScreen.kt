@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.PureWhite
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
@@ -136,7 +136,7 @@ fun QrScannerScreen(
                     Icon(
                         imageVector = Icons.Default.QrCodeScanner,
                         contentDescription = null,
-                        tint = ElectricCyan,
+                        tint = PureWhite,
                         modifier = Modifier.size(64.dp)
                     )
                     Spacer(Modifier.height(16.dp))
@@ -223,7 +223,7 @@ fun QrScannerScreen(
                         (size.height - boxSize) / 2f
                     )
                     drawRoundRect(
-                        color = ElectricCyan,
+                        color = PureWhite,
                         topLeft = topLeft,
                         size = androidx.compose.ui.geometry.Size(boxSize, boxSize),
                         cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),

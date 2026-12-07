@@ -58,16 +58,16 @@ import com.example.data.db.MediaItemEntity
 import com.example.data.db.SyncLogEntity
 import com.example.storage.StorageBreakdown
 import com.example.ui.VaultViewModel
-import com.example.ui.theme.AmberFallback
-import com.example.ui.theme.AzureCloud
+import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.CrimsonAlert
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.EmeraldShield
+import com.example.ui.theme.DimZinc
+import com.example.ui.theme.GraphiteMuted
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalVaultCustomization
+import com.example.ui.theme.PlatinumTint
+import com.example.ui.theme.PureWhite
 import com.example.ui.theme.VaultActionButton
 import com.example.ui.theme.VaultOutlinedActionButton
-import com.example.ui.theme.VioletLedger
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
 import java.text.SimpleDateFormat
@@ -163,7 +163,7 @@ fun BackupStatusScreen(
                                 configured = settings.isPcConfigured,
                                 syncedCount = allMedia.count { it.pcSynced },
                                 totalCount = allMedia.size,
-                                color = EmeraldShield,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f)
                             )
                             TargetStatusPill(
@@ -171,7 +171,7 @@ fun BackupStatusScreen(
                                 configured = settings.isHfConfigured,
                                 syncedCount = allMedia.count { it.hfSynced },
                                 totalCount = allMedia.size,
-                                color = AzureCloud,
+                                color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -238,7 +238,7 @@ fun BackupStatusScreen(
                             Icon(
                                 imageVector = Icons.Default.DeleteSweep,
                                 contentDescription = null,
-                                tint = EmeraldShield
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -270,7 +270,7 @@ fun BackupStatusScreen(
                                 Text(
                                     text = formatBytes(reclaimableBytes),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = EmeraldShield
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -279,8 +279,8 @@ fun BackupStatusScreen(
                         VaultActionButton(
                             onClick = { showFreeUpConfirm = true },
                             enabled = freeUpEligible.isNotEmpty(),
-                            containerColor = EmeraldShield,
-                            contentColor = Color.Black,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("safe_free_up_button")
@@ -448,7 +448,7 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.blobsBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(ElectricCyan)
+                        .background(PureWhite)
                 )
             }
             if (breakdown.thumbsBytes > 0) {
@@ -456,7 +456,7 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.thumbsBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(AzureCloud)
+                        .background(ChromeSilver)
                 )
             }
             if (breakdown.dbBytes > 0) {
@@ -464,7 +464,7 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.dbBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(VioletLedger)
+                        .background(GraphiteMuted)
                 )
             }
             if (breakdown.stagingBytes > 0) {
@@ -472,16 +472,16 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.stagingBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(AmberFallback)
+                        .background(DimZinc)
                 )
             }
         }
 
         Spacer(Modifier.height(12.dp))
-        StorageLegendRow("storages/blobs/ (.mxd)", breakdown.blobsBytes, ElectricCyan)
-        StorageLegendRow("storages/thumbs/ (.thumb.mxd)", breakdown.thumbsBytes, AzureCloud)
-        StorageLegendRow("storages/db/ (Room SQLite)", breakdown.dbBytes, VioletLedger)
-        StorageLegendRow("storages/staging/ (ephemeral)", breakdown.stagingBytes, AmberFallback)
+        StorageLegendRow("storages/blobs/ (.mxd)", breakdown.blobsBytes, PureWhite)
+        StorageLegendRow("storages/thumbs/ (.thumb.mxd)", breakdown.thumbsBytes, ChromeSilver)
+        StorageLegendRow("storages/db/ (Room SQLite)", breakdown.dbBytes, GraphiteMuted)
+        StorageLegendRow("storages/staging/ (ephemeral)", breakdown.stagingBytes, DimZinc)
 
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
@@ -551,7 +551,7 @@ private fun PendingQueueRow(item: MediaItemEntity) {
                 Text(
                     text = "${item.protectionCount}/3",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ElectricCyan
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -596,7 +596,7 @@ private fun SyncLogRow(log: SyncLogEntity) {
         Text(
             text = "${fmt.format(Date(log.timestamp))} [${log.target}]",
             style = MaterialTheme.typography.labelSmall,
-            color = if (log.isError) CrimsonAlert else ElectricCyan
+            color = if (log.isError) CrimsonAlert else PlatinumTint
         )
         Spacer(Modifier.width(8.dp))
         Text(
