@@ -159,17 +159,29 @@ jobs:
         run: |
           python3 -m pip install -q pillow || true
           python3 - <<'PY'
-          import base64, io, os
+          import base64, io, os, re
           os.makedirs("app/src/main/res/drawable-nodpi", exist_ok=True)
-          em_bytes = base64.b64decode(open("app/icon-emblem-256.b64", "r", encoding="utf-8").read().strip())
-          fg_bytes = base64.b64decode(open("app/icon-fg-324.b64", "r", encoding="utf-8").read().strip())
-          open("app/src/main/res/drawable-nodpi/ic_maxxen_emblem.png", "wb").write(em_bytes)
+
+          def load_b64(path):
+              raw = re.sub(r"\s+", "", open(path, "r", encoding="utf-8").read().strip())
+              pad = (-len(raw)) % 4
+              if pad and pad != 3:
+                  raw += "=" * pad
+              return base64.b64decode(raw)
+
+          fg_bytes = load_b64("app/icon-fg-324.b64")
           open("app/src/main/res/drawable-nodpi/ic_maxxen_foreground.png", "wb").write(fg_bytes)
           densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
           try:
               from PIL import Image, ImageDraw
-              em_img = Image.open(io.BytesIO(em_bytes)).convert("RGBA")
               fg_img = Image.open(io.BytesIO(fg_bytes)).convert("RGBA")
+              # Build crisp 256x256 MAXXEN rounded-square emblem from verified foreground PNG
+              em_img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+              em_draw = ImageDraw.Draw(em_img)
+              em_draw.rounded_rectangle([0, 0, 255, 255], radius=52, fill=(0, 0, 0, 255))
+              fg_crop = fg_img.crop((36, 36, 288, 288)).resize((256, 256), Image.Resampling.LANCZOS)
+              em_img.alpha_composite(fg_crop)
+              em_img.save("app/src/main/res/drawable-nodpi/ic_maxxen_emblem.png")
               for d, sz in densities.items():
                   out_dir = f"app/src/main/res/mipmap-{d}"
                   os.makedirs(out_dir, exist_ok=True)
@@ -180,14 +192,16 @@ jobs:
                   fg_scaled = fg_img.resize((sz, sz), Image.Resampling.LANCZOS)
                   rnd.alpha_composite(fg_scaled)
                   rnd.save(f"{out_dir}/ic_launcher_round.png")
-              print("Generated all mipmap & adaptive MAXXEN icon PNGs via Pillow")
+              print("Generated emblem, foreground, and all mipmap MAXXEN icons from verified icon-fg-324.b64")
           except Exception as e:
-              print("Pillow unavailable, falling back to raw bytes:", e)
+              print("Pillow unavailable, falling back to foreground bytes:", e)
+              if not os.path.exists("app/src/main/res/drawable-nodpi/ic_maxxen_emblem.png"):
+                  open("app/src/main/res/drawable-nodpi/ic_maxxen_emblem.png", "wb").write(fg_bytes)
               for d in densities:
                   out_dir = f"app/src/main/res/mipmap-{d}"
                   os.makedirs(out_dir, exist_ok=True)
-                  open(f"{out_dir}/ic_launcher.png", "wb").write(em_bytes)
-                  open(f"{out_dir}/ic_launcher_round.png", "wb").write(em_bytes)
+                  open(f"{out_dir}/ic_launcher.png", "wb").write(fg_bytes)
+                  open(f"{out_dir}/ic_launcher_round.png", "wb").write(fg_bytes)
           PY
 
       - name: Build Signed Release APK
