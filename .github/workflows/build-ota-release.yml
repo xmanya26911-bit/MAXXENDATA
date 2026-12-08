@@ -53,12 +53,23 @@ jobs:
             exit 1
           fi
           python3 - <<'PY'
-          import base64, os, re
-          raw = os.environ["SIGNING_KEYSTORE_BASE64"].strip()
+          import base64, os, re, sys
+          raw = os.environ["SIGNING_KEYSTORE_BASE64"].strip().strip("\"'")
           if raw.startswith("SIGNING_KEYSTORE_BASE64="):
-              raw = raw.split("=", 1)[1].strip()
-          raw = re.sub(r"\s+", "", raw)
-          data = base64.b64decode(raw)
+              raw = raw.split("=", 1)[1].strip().strip("\"'")
+          raw = re.sub(r"\s+", "", raw).replace("-", "+").replace("_", "/")
+          # Auto-restore stripped trailing '=' padding when valid
+          pad = (-len(raw)) % 4
+          if pad == 3:
+              print(f"SIGNING_KEYSTORE_BASE64 appears truncated (length {len(raw)}, mod 4 == 1). Please re-upload the full Base64 string of your release .jks.", file=sys.stderr)
+              sys.exit(1)
+          if pad:
+              raw += "=" * pad
+          try:
+              data = base64.b64decode(raw, validate=True)
+          except Exception as exc:
+              print(f"SIGNING_KEYSTORE_BASE64 is not valid Base64 (length {len(raw)}): {exc}. Please re-encode your release .jks cleanly without truncation.", file=sys.stderr)
+              sys.exit(1)
           with open("my-upload-key.jks", "wb") as f:
               f.write(data)
           print(f"Decoded keystore: {len(data)} bytes")
