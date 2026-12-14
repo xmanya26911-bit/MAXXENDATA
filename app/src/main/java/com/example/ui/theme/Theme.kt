@@ -40,23 +40,25 @@ data class VaultGlassStyle(
 ) {
     val cardContainerColor: Color
         get() {
-            val effectiveAlpha = if (highContrastMode) {
-                0.96f
-            } else {
-                (surfaceOpacity - glassIntensity * 0.14f).coerceIn(0.45f, 0.96f)
+            if (highContrastMode) {
+                return if (isDark || isAmoled) CarbonSurface.copy(alpha = 0.96f) else LightSurface.copy(alpha = 0.98f)
             }
+            val glassWhiteAlpha = (0.035f + glassIntensity * 0.045f + (surfaceOpacity - 0.78f) * 0.14f).coerceIn(0.035f, 0.22f)
             return when {
-                isAmoled -> lerp(PureBlack, surfaceColor, 0.25f).copy(alpha = effectiveAlpha.coerceAtLeast(0.84f))
-                isDark -> lerp(surfaceColor, surfaceTint, 0.24f).copy(alpha = effectiveAlpha)
-                else -> lerp(LightSurface, surfaceColor, 0.08f).copy(alpha = (effectiveAlpha + 0.14f).coerceIn(0.75f, 0.99f))
+                isAmoled -> PureWhite.copy(alpha = (glassWhiteAlpha * 0.85f).coerceIn(0.03f, 0.14f))
+                isDark -> {
+                    val baseTint = lerp(PureWhite, surfaceColor, 0.18f)
+                    baseTint.copy(alpha = glassWhiteAlpha)
+                }
+                else -> lerp(LightSurface, surfaceColor, 0.06f).copy(alpha = (0.62f + surfaceOpacity * 0.24f).coerceIn(0.58f, 0.92f))
             }
         }
 
     val elevatedContainerColor: Color
         get() = when {
-            isAmoled -> Color(0xFF0A0A0C).copy(alpha = 0.94f)
-            isDark -> lerp(CarbonElevated, PureWhite, 0.04f).copy(alpha = (surfaceOpacity + 0.10f).coerceIn(0.55f, 0.96f))
-            else -> lerp(LightSurfaceVariant, PureBlack, 0.03f).copy(alpha = 0.94f)
+            isAmoled -> Color(0xFF0A0A0C).copy(alpha = 0.88f)
+            isDark -> lerp(CarbonElevated, PureWhite, 0.04f).copy(alpha = (surfaceOpacity + 0.06f).coerceIn(0.65f, 0.92f))
+            else -> lerp(LightSurfaceVariant, PureBlack, 0.03f).copy(alpha = 0.92f)
         }
 
     val specularBorderBrush: Brush
@@ -71,14 +73,14 @@ data class VaultGlassStyle(
                     highContrastMode && isDark -> listOf(PureWhite.copy(alpha = 0.88f), ChromeSilver.copy(alpha = 0.75f))
                     highContrastMode && !isDark -> listOf(PureBlack.copy(alpha = 0.88f), LightTextSecondary.copy(alpha = 0.75f))
                     isDark -> listOf(
-                        PureWhite.copy(alpha = 0.22f + glassIntensity * 0.16f),
-                        ChromeSilver.copy(alpha = 0.12f + glassIntensity * 0.10f),
-                        PureWhite.copy(alpha = 0.06f),
-                        ChromeSilver.copy(alpha = 0.14f)
+                        PureWhite.copy(alpha = (0.24f + glassIntensity * 0.12f).coerceIn(0.20f, 0.42f)),
+                        PureWhite.copy(alpha = 0.18f),
+                        PureWhite.copy(alpha = 0.30f),
+                        ChromeSilver.copy(alpha = 0.22f)
                     )
                     else -> listOf(
-                        PureBlack.copy(alpha = 0.16f),
-                        PureBlack.copy(alpha = 0.08f),
+                        PureBlack.copy(alpha = 0.18f),
+                        PureBlack.copy(alpha = 0.09f),
                         PureWhite.copy(alpha = 0.85f)
                     )
                 }

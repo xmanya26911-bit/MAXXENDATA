@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.storage.VaultSettingsSnapshot
 import com.example.ui.theme.ChromeSilver
+import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.PureBlack
 
 @Composable
@@ -95,20 +96,26 @@ fun VaultLockScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Column(
-                modifier = Modifier.widthIn(max = 460.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            LiquidGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp),
+                contentPadding = 22.dp
             ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 Box(
                     modifier = Modifier
-                        .size(124.dp)
-                        .clip(RoundedCornerShape(26.dp))
+                        .size(112.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .background(PureBlack)
-                        .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
+                        .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_maxxen_emblem),
@@ -118,7 +125,7 @@ fun VaultLockScreen(
                     )
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
 
                 Text(
                     text = "MAXXENDATA",
@@ -143,11 +150,11 @@ fun VaultLockScreen(
 
                 // KDF & Salt parameter pill
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.border(
                         1.dp,
-                        MaterialTheme.colorScheme.outline,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
                         RoundedCornerShape(12.dp)
                     )
                 ) {
@@ -172,7 +179,7 @@ fun VaultLockScreen(
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(22.dp))
 
                 OutlinedTextField(
                     value = passphrase,
@@ -314,6 +321,7 @@ fun VaultLockScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("Import Salt", maxLines = 1)
                     }
+                }
                 }
             }
         }
