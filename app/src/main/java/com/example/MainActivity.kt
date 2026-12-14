@@ -338,7 +338,7 @@ private fun MaxxendataRoot(
         topBar = {
             if (showChrome && effectiveNavPosition == "top") {
                 Surface(
-                    color = glass.cardContainerColor,
+                    color = glass.elevatedContainerColor,
                     tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -384,7 +384,7 @@ private fun MaxxendataRoot(
         bottomBar = {
             if (showChrome && effectiveNavPosition == "bottom") {
                 NavigationBar(
-                    containerColor = glass.cardContainerColor,
+                    containerColor = glass.elevatedContainerColor,
                     tonalElevation = 0.dp,
                     modifier = Modifier.drawBehind {
                         drawLine(
@@ -423,7 +423,7 @@ private fun MaxxendataRoot(
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        color = glass.cardContainerColor,
+                        color = glass.elevatedContainerColor,
                         shape = RoundedCornerShape(30.dp),
                         shadowElevation = 10.dp,
                         modifier = Modifier
@@ -473,7 +473,7 @@ private fun MaxxendataRoot(
                 .padding(innerPadding)
         ) {
             if (showChrome && effectiveNavPosition == "left_rail") {
-                NavigationRail(containerColor = glass.cardContainerColor) {
+                NavigationRail(containerColor = glass.elevatedContainerColor) {
                     orderedTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         NavigationRailItem(
