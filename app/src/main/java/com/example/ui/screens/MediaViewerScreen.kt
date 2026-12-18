@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,6 +30,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +67,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,7 +75,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.example.crypto.KdfParams
+import com.example.crypto.VaultCrypto
 import com.example.data.db.MediaItemEntity
+import com.example.data.repository.VaultRepository
 import com.example.ui.VaultViewModel
 import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.PlatinumTint
@@ -76,6 +87,10 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import javax.crypto.AEADBadTagException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,6 +106,24 @@ fun MediaViewerScreen(
     val isAiIndexing by viewModel.isAiIndexing.collectAsStateWithLifecycle()
     var showMetadataSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
+    var showExportPasswordDialog by remember { mutableStateOf(false) }
+    var exportPassphrase by remember { mutableStateOf("") }
+    var exportBusy by remember { mutableStateOf(false) }
+    var exportError by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            pendingExportUri = uri
+            exportError = null
+            exportPassphrase = ""
+            showExportPasswordDialog = true
+        }
+    }
 
     Scaffold(
         containerColor = Color.Black,
@@ -131,6 +164,17 @@ fun MediaViewerScreen(
                         }
                     }
                     if (item != null) {
+                        IconButton(
+                            enabled = !isDeleting,
+                            onClick = { exportLauncher.launch(item!!.originalFilename) },
+                            modifier = Modifier.testTag("viewer_save_file_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SaveAlt,
+                                contentDescription = "Download decrypted file to device",
+                                tint = PureWhite
+                            )
+                        }
                         IconButton(
                             enabled = !isAiIndexing,
                             onClick = { viewModel.indexSingleItem(item!!.uuid) },
@@ -306,6 +350,98 @@ fun MediaViewerScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showExportPasswordDialog && item != null) {
+        val exportMedia = item!!
+        AlertDialog(
+            onDismissRequest = {
+                if (!exportBusy) {
+                    showExportPasswordDialog = false
+                    exportPassphrase = ""
+                    exportError = null
+                    pendingExportUri = null
+                }
+            },
+            title = { Text("Download Decrypted File") },
+            text = {
+                Column {
+                    Text(
+                        "Enter your Master Passphrase to save a normal, unencrypted copy of " +
+                            "\"${exportMedia.originalFilename}\" to the location you selected."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = exportPassphrase,
+                        onValueChange = { exportPassphrase = it },
+                        label = { Text("Master Passphrase") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("export_passphrase_input")
+                    )
+                    exportError?.let { err ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = err,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !exportBusy && exportPassphrase.isNotBlank(),
+                    onClick = {
+                        val target = pendingExportUri
+                        if (target != null) {
+                            exportBusy = true
+                            exportError = null
+                            scope.launch {
+                                val res = saveDecryptedCopyToUri(
+                                    context = context,
+                                    repo = viewModel.repo,
+                                    item = exportMedia,
+                                    kdfParams = viewModel.repo.getSettingsSnapshot().kdfParams,
+                                    passphrase = exportPassphrase.toCharArray(),
+                                    targetUri = target
+                                )
+                                exportBusy = false
+                                res.onSuccess { bytes ->
+                                    showExportPasswordDialog = false
+                                    exportPassphrase = ""
+                                    pendingExportUri = null
+                                    Toast.makeText(
+                                        context,
+                                        "Saved decrypted copy (${bytes} bytes) to device",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }.onFailure { err ->
+                                    exportError = err.message ?: "Failed to save decrypted file."
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (exportBusy) "Saving…" else "Download")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !exportBusy,
+                    onClick = {
+                        showExportPasswordDialog = false
+                        exportPassphrase = ""
+                        exportError = null
+                        pendingExportUri = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showDeleteConfirm && item != null) {
@@ -522,5 +658,47 @@ private fun DecryptedVideoPlayer(
                 }
             )
         }
+    }
+}
+
+/**
+ * Re-derives the Master Key from the entered passphrase and writes a normal,
+ * unencrypted copy of the item to the user-chosen SAF Uri. The AES-GCM auth tag
+ * authenticates the passphrase: a wrong passphrase fails decryption.
+ */
+private suspend fun saveDecryptedCopyToUri(
+    context: Context,
+    repo: VaultRepository,
+    item: MediaItemEntity,
+    kdfParams: KdfParams,
+    passphrase: CharArray,
+    targetUri: Uri
+): Result<Long> = withContext(Dispatchers.IO) {
+    val ext = item.originalFilename.substringAfterLast('.', "bin").ifBlank { "bin" }
+    val tempFile = File(context.cacheDir, "mxd_export_${item.uuid}_${System.nanoTime()}.$ext")
+    var candidateKey: ByteArray? = null
+    try {
+        val blobFile = repo.ensureBlobAvailableLocally(item).getOrThrow()
+        candidateKey = withContext(Dispatchers.Default) {
+            VaultCrypto.deriveMasterKey(passphrase, kdfParams)
+        }
+        VaultCrypto.decryptMxdFileToFile(blobFile, tempFile, candidateKey)
+        val out = context.contentResolver.openOutputStream(targetUri)
+            ?: error("Unable to open the selected destination file.")
+        out.use { output ->
+            tempFile.inputStream().use { input -> input.copyTo(output) }
+        }
+        Result.success(tempFile.length())
+    } catch (t: Throwable) {
+        val message = if (t is AEADBadTagException || t.cause is AEADBadTagException) {
+            "Incorrect Master Passphrase."
+        } else {
+            t.message ?: "Failed to save decrypted file."
+        }
+        Result.failure(IllegalStateException(message, t))
+    } finally {
+        passphrase.fill('\u0000')
+        VaultCrypto.secureZero(candidateKey)
+        VaultCrypto.secureWipeFile(tempFile)
     }
 }
