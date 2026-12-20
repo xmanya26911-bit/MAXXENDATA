@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -101,6 +102,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.db.MediaItemEntity
+import com.example.storage.VaultCustomizationConfig
 import com.example.ui.TimelineFilter
 import com.example.ui.VaultViewModel
 import com.example.ui.theme.ChromeSilver
@@ -409,7 +411,7 @@ fun TimelineScreen(
                         onValueChange = { viewModel.setSearchQuery(it) },
                         placeholder = {
                             Text(
-                                "Search beach, night, bike, Goa…",
+                                "Search media, place or date…",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -484,17 +486,19 @@ fun TimelineScreen(
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                TextButton(
+                                OutlinedButton(
                                     onClick = { showPromptReelDialog = true },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    shape = RoundedCornerShape(glass.buttonRadius),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.heightIn(min = 32.dp)
                                 ) {
-                                    Text("Prompt Reel", style = MaterialTheme.typography.labelMedium)
+                                    Text("Prompt Reel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                             }
                         }
 
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = screenPad),
+                            contentPadding = PaddingValues(start = screenPad, end = screenPad),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(memories, key = { it.id }) { cluster ->
@@ -520,12 +524,25 @@ fun TimelineScreen(
                         FilterChip(
                             selected = activeFilter == filter,
                             onClick = { viewModel.setTimelineFilter(filter) },
-                            label = { Text(filter.label) },
+                            label = { Text(filter.label, maxLines = 1) },
                             shape = RoundedCornerShape(glass.buttonRadius),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.primary
-                            )
+                                containerColor = Color.Transparent,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            leadingIcon = if (activeFilter == filter) {
+                                {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            }
                         )
                     }
                 }
@@ -605,14 +622,9 @@ fun TimelineScreen(
                 ) {
                     groupedByDate.forEach { (dateLabel, groupItems) ->
                         item {
-                            Text(
-                                text = formatHeadingText(dateLabel, cfg),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp)
-                            )
+                            DateHeader(dateLabel, cfg)
                         }
-                        items(groupItems, key = { it.uuid }) { media ->
+                        items(groupItems, key = { it.uuid }, contentType = { if (it.isVideo) "video" else "photo" }) { media ->
                             EncryptedMediaListRow(
                                 item = media,
                                 viewModel = viewModel,
@@ -645,18 +657,9 @@ fun TimelineScreen(
                 ) {
                     groupedByDate.forEach { (dateLabel, groupItems) ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = formatHeadingText(dateLabel, cfg),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(
-                                    start = 4.dp,
-                                    top = 12.dp,
-                                    bottom = 6.dp
-                                )
-                            )
+                            DateHeader(dateLabel, cfg)
                         }
-                        items(groupItems, key = { it.uuid }) { media ->
+                        items(groupItems, key = { it.uuid }, contentType = { if (it.isVideo) "video" else "photo" }) { media ->
                             EncryptedMediaGridTile(
                                 item = media,
                                 viewModel = viewModel,
@@ -685,7 +688,7 @@ fun TimelineScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(20.dp)
+                    .padding(end = 20.dp, bottom = 24.dp)
                     .testTag("import_fab")
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Import media to encrypted vault")
@@ -880,7 +883,7 @@ private fun MemoryCarouselCard(
 
     Box(
         modifier = Modifier
-            .size(width = 148.dp, height = 196.dp)
+            .size(width = 150.dp, height = 200.dp)
             .clip(cardShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(0.8.dp, glass.specularBorderBrush, cardShape)
@@ -1035,55 +1038,51 @@ private fun EncryptedMediaGridTile(
             }
         }
 
-        // Video badge (top-left)
-        if (item.isVideo && !cfg.hiddenWidgets.contains("timeline_video_badges")) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.65f),
-                shape = badgeShape,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Video",
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    if (item.durationMs > 0L) {
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = formatDuration(item.durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
+        // Media badges (top-left), laid out in a single row so they never overlap
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (item.isVideo && !cfg.hiddenWidgets.contains("timeline_video_badges")) {
+                Surface(color = Color.Black.copy(alpha = 0.65f), shape = badgeShape) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Video",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
                         )
+                        if (item.durationMs > 0L) {
+                            Spacer(Modifier.width(2.dp))
+                            Text(
+                                text = formatDuration(item.durationMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
                     }
+                }
+            }
+
+            if (!item.isVideo && (item.is3DCapable || item.burstGroupId.isNotBlank())) {
+                Surface(color = Color.Black.copy(alpha = 0.72f), shape = badgeShape) {
+                    Text(
+                        text = if (item.burstGroupId.isNotBlank()) "BURST" else "3D",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PureWhite,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
                 }
             }
         }
 
-        if (!item.isVideo && (item.is3DCapable || item.burstGroupId.isNotBlank())) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.72f),
-                shape = badgeShape,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-            ) {
-                Text(
-                    text = if (item.burstGroupId.isNotBlank()) "BURST" else "3D",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PureWhite,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                )
-            }
-        }
-
-        // 3-Shield Protection Badge (bottom-right): Phone, PC D:\, HF Bucket
+        // 3-Shield Protection Badge (bottom-right): Phone, PC D:\\, HF Bucket
         if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
             Surface(
                 color = Color.Black.copy(alpha = 0.78f),
@@ -1266,6 +1265,31 @@ private fun MiniShieldDot(active: Boolean, color: Color, desc: String) {
             contentDescription = "$desc: ${if (active) "Protected" else "Pending"}",
             tint = if (active) color else Color.White.copy(alpha = 0.28f),
             modifier = Modifier.size(8.dp)
+        )
+    }
+}
+
+@Composable
+private fun DateHeader(label: String, cfg: VaultCustomizationConfig) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, top = 14.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = formatHeadingText(label, cfg),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
         )
     }
 }
