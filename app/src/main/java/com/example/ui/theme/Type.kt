@@ -72,8 +72,8 @@ fun buildDynamicTypography(config: VaultCustomizationConfig): Typography {
         headlineMedium = TextStyle(
             fontFamily = headingFont,
             fontWeight = shiftWeight(600, ws),
-            fontSize = (24f * fs).sp,
-            lineHeight = (30f * fs * lh).sp,
+            fontSize = (22f * fs).sp,
+            lineHeight = (28f * fs * lh).sp,
             letterSpacing = (-0.2f + ls).sp
         ),
         headlineSmall = TextStyle(
@@ -86,15 +86,22 @@ fun buildDynamicTypography(config: VaultCustomizationConfig): Typography {
         titleLarge = TextStyle(
             fontFamily = headingFont,
             fontWeight = shiftWeight(600, ws),
-            fontSize = (18f * fs).sp,
-            lineHeight = (24f * fs * lh).sp,
+            fontSize = (17f * fs).sp,
+            lineHeight = (23f * fs * lh).sp,
             letterSpacing = ls.sp
         ),
         titleMedium = TextStyle(
             fontFamily = bodyFont,
             fontWeight = shiftWeight(600, ws),
-            fontSize = (15f * fs).sp,
-            lineHeight = (21f * fs * lh).sp,
+            fontSize = (14f * fs).sp,
+            lineHeight = (20f * fs * lh).sp,
+            letterSpacing = (0.1f + ls).sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = shiftWeight(600, ws),
+            fontSize = (13f * fs).sp,
+            lineHeight = (18f * fs * lh).sp,
             letterSpacing = (0.1f + ls).sp
         ),
         bodyLarge = TextStyle(
@@ -110,6 +117,13 @@ fun buildDynamicTypography(config: VaultCustomizationConfig): Typography {
             fontSize = (13f * fs).sp,
             lineHeight = (19f * fs * lh).sp,
             letterSpacing = ls.sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = shiftWeight(400, ws),
+            fontSize = (11.5f * fs).sp,
+            lineHeight = (16f * fs * lh).sp,
+            letterSpacing = (0.15f + ls).sp
         ),
         labelLarge = TextStyle(
             fontFamily = headingFont,

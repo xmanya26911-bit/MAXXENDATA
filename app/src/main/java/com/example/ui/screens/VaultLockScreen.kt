@@ -12,12 +12,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +67,7 @@ import com.example.R
 import com.example.storage.VaultSettingsSnapshot
 import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LocalVaultGlassStyle
 import com.example.ui.theme.PureBlack
 
 @Composable
@@ -85,20 +87,23 @@ fun VaultLockScreen(
     var pairingJsonInput by remember { mutableStateOf("") }
 
     val isFirstSetup = !settings.isVaultInitialized
+    val glass = LocalVaultGlassStyle.current
+    // The host Scaffold already applies safeDrawing insets; adding them again
+    // clipped the card. Track the keyboard instead and top-align while typing.
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = if (imeVisible) 12.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = if (imeVisible) Arrangement.Top else Arrangement.Center
         ) {
             LiquidGlassCard(
                 modifier = Modifier
@@ -237,7 +242,7 @@ fun VaultLockScreen(
                     enabled = !isUnlocking && passphrase.isNotBlank(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = glass.buttonHeight)
                         .testTag("unlock_vault_button"),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -266,7 +271,7 @@ fun VaultLockScreen(
                         onClick = onRequestBiometricUnlock,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .heightIn(min = glass.buttonHeight)
                             .testTag("biometric_unlock_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -293,7 +298,7 @@ fun VaultLockScreen(
                         onClick = onOpenQrPairing,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = glass.buttonHeight)
                             .testTag("lock_scan_qr_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -309,7 +314,7 @@ fun VaultLockScreen(
                         onClick = { showJsonDialog = true },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = glass.buttonHeight)
                             .testTag("lock_paste_pairing_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
