@@ -116,6 +116,7 @@ import com.example.ui.theme.VaultActionButton
 import com.example.ui.theme.VaultOutlinedActionButton
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
+import com.example.ui.theme.vaultChipColors
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -302,7 +303,10 @@ fun TimelineScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
@@ -318,16 +322,20 @@ fun TimelineScreen(
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = formatHeadingText("MAXXENDATA", cfg),
-                                style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                                style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (cfg.headerStyle != "minimal") {
                                 Text(
-                                    text = "$fullyProtectedCount / ${allItems.size} items 3-Shield Protected",
+                                    text = "$fullyProtectedCount / ${allItems.size} 3-Shield Protected",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -448,7 +456,10 @@ fun TimelineScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            ) {
                                 Icon(
                                     Icons.Default.AutoAwesome,
                                     contentDescription = null,
@@ -458,14 +469,19 @@ fun TimelineScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "Memories & AI Reels",
-                                    style = MaterialTheme.typography.titleSmall
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 IconButton(
                                     enabled = !isBackfillingMeta,
                                     onClick = { viewModel.backfillMetadata() },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(34.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.History,
@@ -477,7 +493,7 @@ fun TimelineScreen(
                                 IconButton(
                                     enabled = !isAiIndexing,
                                     onClick = { viewModel.runAiIndexBatch(10) },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(34.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.AutoAwesome,
@@ -489,10 +505,15 @@ fun TimelineScreen(
                                 OutlinedButton(
                                     onClick = { showPromptReelDialog = true },
                                     shape = RoundedCornerShape(glass.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    modifier = Modifier.heightIn(min = 32.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
-                                    Text("Prompt Reel", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text(
+                                        "Prompt Reel",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -524,13 +545,14 @@ fun TimelineScreen(
                         FilterChip(
                             selected = activeFilter == filter,
                             onClick = { viewModel.setTimelineFilter(filter) },
-                            label = { Text(filter.label, maxLines = 1) },
+                            label = { Text(filter.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             shape = RoundedCornerShape(glass.buttonRadius),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.Transparent,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            colors = vaultChipColors(),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = activeFilter == filter,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                selectedBorderColor = MaterialTheme.colorScheme.primary
                             ),
                             leadingIcon = if (activeFilter == filter) {
                                 {
@@ -615,7 +637,7 @@ fun TimelineScreen(
                         start = screenPad,
                         end = screenPad,
                         top = 4.dp,
-                        bottom = 96.dp
+                        bottom = 104.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(gridGap),
                     modifier = Modifier.fillMaxSize()
@@ -649,7 +671,7 @@ fun TimelineScreen(
                         start = screenPad,
                         end = screenPad,
                         top = 4.dp,
-                        bottom = 96.dp
+                        bottom = 104.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(gridGap),
                     verticalArrangement = Arrangement.spacedBy(gridGap),
@@ -688,7 +710,12 @@ fun TimelineScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 24.dp)
+                    .padding(end = 20.dp, bottom = 20.dp)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                        RoundedCornerShape(glass.buttonRadius)
+                    )
                     .testTag("import_fab")
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Import media to encrypted vault")
@@ -883,7 +910,7 @@ private fun MemoryCarouselCard(
 
     Box(
         modifier = Modifier
-            .size(width = 150.dp, height = 200.dp)
+            .size(width = 144.dp, height = 192.dp)
             .clip(cardShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(0.8.dp, glass.specularBorderBrush, cardShape)
@@ -896,6 +923,22 @@ private fun MemoryCarouselCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (glass.isDark) Color(0xFF18181B) else Color(0xFFE4E4E7)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.size(34.dp)
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -950,7 +993,7 @@ private fun MemoryCarouselCard(
                 .padding(10.dp)
         ) {
             Text(
-                text = cluster.dateLabel,
+                text = formatCompactDateLabel(cluster.dateLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = ChromeSilver,
                 maxLines = 1,
@@ -1237,9 +1280,11 @@ private fun EncryptedMediaListRow(
                 }
             } else if (!cfg.hiddenWidgets.contains("timeline_shield_badges")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MiniShieldDot(active = item.localStored, color = MaterialTheme.colorScheme.primary, desc = "Phone")
-                    MiniShieldDot(active = item.pcSynced, color = PlatinumTint, desc = "PC D:\\")
-                    MiniShieldDot(active = item.hfSynced, color = ChromeSilver, desc = "HF Bucket")
+                    val activeCol = MaterialTheme.colorScheme.primary
+                    val secondaryCol = MaterialTheme.colorScheme.onSurface
+                    MiniShieldDot(active = item.localStored, color = activeCol, desc = "Phone", onDarkOverlay = false)
+                    MiniShieldDot(active = item.pcSynced, color = secondaryCol, desc = "PC D:\\", onDarkOverlay = false)
+                    MiniShieldDot(active = item.hfSynced, color = secondaryCol, desc = "HF Bucket", onDarkOverlay = false)
                 }
             }
         }
@@ -1247,12 +1292,19 @@ private fun EncryptedMediaListRow(
 }
 
 @Composable
-private fun MiniShieldDot(active: Boolean, color: Color, desc: String) {
+private fun MiniShieldDot(
+    active: Boolean,
+    color: Color,
+    desc: String,
+    onDarkOverlay: Boolean = true
+) {
+    val inactiveBg = if (onDarkOverlay) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant
+    val inactiveTint = if (onDarkOverlay) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outline
     Box(
         modifier = Modifier
-            .size(12.dp)
+            .size(14.dp)
             .clip(CircleShape)
-            .background(if (active) color.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f)),
+            .background(if (active) color.copy(alpha = 0.20f) else inactiveBg),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -1263,8 +1315,8 @@ private fun MiniShieldDot(active: Boolean, color: Color, desc: String) {
                 else -> Icons.Default.CloudDone
             },
             contentDescription = "$desc: ${if (active) "Protected" else "Pending"}",
-            tint = if (active) color else Color.White.copy(alpha = 0.28f),
-            modifier = Modifier.size(8.dp)
+            tint = if (active) color else inactiveTint,
+            modifier = Modifier.size(9.dp)
         )
     }
 }
@@ -1312,6 +1364,20 @@ private fun groupMediaByDateHeader(items: List<MediaItemEntity>): List<Pair<Stri
             else -> fmt.format(Date(item.captureTimestamp))
         }
     }.toList()
+}
+
+private fun formatCompactDateLabel(raw: String): String {
+    // Turn verbose ranges like "Dec 18 - Dec 20, 2026" into "Dec 18–20, 2026"
+    val sameMonth = Regex("""^([A-Za-z]{3})\s+(\d{1,2})\s*[-–]\s*\1\s+(\d{1,2})(,\s*\d{4})?$""")
+    val match = sameMonth.matchEntire(raw.trim())
+    if (match != null) {
+        val month = match.groupValues[1]
+        val start = match.groupValues[2]
+        val end = match.groupValues[3]
+        val year = match.groupValues[4]
+        return "$month $start–$end$year"
+    }
+    return raw.replace(" - ", "–")
 }
 
 private fun formatDuration(durationMs: Long): String {
