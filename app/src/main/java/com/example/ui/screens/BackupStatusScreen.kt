@@ -34,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -64,10 +65,12 @@ import com.example.ui.theme.DimZinc
 import com.example.ui.theme.GraphiteMuted
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalVaultCustomization
-import com.example.ui.theme.PlatinumTint
+import com.example.ui.theme.LocalVaultGlassStyle
+import com.example.ui.theme.PureBlack
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.VaultActionButton
 import com.example.ui.theme.VaultOutlinedActionButton
+import com.example.ui.theme.VaultStatusBadge
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
 import java.text.SimpleDateFormat
@@ -105,7 +108,7 @@ fun BackupStatusScreen(
             start = screenPad,
             top = screenPad,
             end = screenPad,
-            bottom = screenPad + 24.dp
+            bottom = screenPad + 32.dp
         ),
         verticalArrangement = Arrangement.spacedBy(listGap)
     ) {
@@ -114,13 +117,17 @@ fun BackupStatusScreen(
                 Column(modifier = Modifier.widthIn(max = 720.dp)) {
                     Text(
                         text = formatHeadingText("Backup & /storages", cfg),
-                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (cfg.headerStyle != "minimal") {
                         Text(
-                            text = "Hybrid WorkManager Queue • 2 MB Resumable Chunks",
+                            text = "Hybrid Queue • 2 MB Resumable Chunks",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -141,30 +148,39 @@ fun BackupStatusScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(formatHeadingText("Hybrid Sync Engine", cfg), style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                formatHeadingText("Hybrid Sync Engine", cfg),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
                             if (isSyncing) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
+                            } else {
+                                VaultStatusBadge(
+                                    text = syncMessage,
+                                    isHighlight = syncMessage.contains("sync", ignoreCase = true) ||
+                                        syncMessage.contains("ok", ignoreCase = true) ||
+                                        syncMessage.contains("complete", ignoreCase = true),
+                                    isError = syncMessage.contains("fail", ignoreCase = true) ||
+                                        syncMessage.contains("error", ignoreCase = true)
+                                )
                             }
                         }
-
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = syncMessage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
                         Spacer(Modifier.height(12.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             TargetStatusPill(
-                                label = "PC D:\\",
+                                label = "PC Vault (D:\\)",
                                 configured = settings.isPcConfigured,
                                 syncedCount = allMedia.count { it.pcSynced },
                                 totalCount = allMedia.size,
@@ -196,7 +212,7 @@ fun BackupStatusScreen(
                             ) {
                                 Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Sync Now")
+                                Text("Sync Now", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             VaultOutlinedActionButton(
                                 onClick = { viewModel.triggerSyncNow(forceCloudFallback = true) },
@@ -207,7 +223,7 @@ fun BackupStatusScreen(
                             ) {
                                 Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Cloud Push", maxLines = 1)
+                                Text("Cloud Push", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
 
@@ -222,7 +238,7 @@ fun BackupStatusScreen(
                             ) {
                                 Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Pull Existing Photos (PC / HF Bucket)")
+                                Text("Pull Existing Photos", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -292,7 +308,11 @@ fun BackupStatusScreen(
                         ) {
                             Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Safe Free-Up Space (${formatBytes(reclaimableBytes)})")
+                            Text(
+                                "Free Up Space (${formatBytes(reclaimableBytes)})",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -300,7 +320,7 @@ fun BackupStatusScreen(
                     item(key = "widget_queue_header") {
                         Text(
                             text = formatHeadingText("Upload Queue (${pendingQueue.size} pending)", cfg),
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleMedium
                         )
                     }
                     if (pendingQueue.isEmpty()) {
@@ -325,11 +345,27 @@ fun BackupStatusScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = formatHeadingText("Sync Audit Log", cfg),
-                                style = MaterialTheme.typography.titleLarge
+                                style = MaterialTheme.typography.titleMedium
                             )
                         }
-                        items(recentLogs.take(20), key = { it.id }) { log ->
-                            SyncLogRow(log)
+                        item(key = "widget_logs_card") {
+                            LiquidGlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 720.dp),
+                                contentPadding = 12.dp
+                            ) {
+                                val displayLogs = recentLogs.take(20)
+                                displayLogs.forEachIndexed { idx, log ->
+                                    SyncLogRow(log)
+                                    if (idx < displayLogs.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -377,37 +413,59 @@ private fun TargetStatusPill(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val pct = if (configured && totalCount > 0) (syncedCount * 100 / totalCount).coerceIn(0, 100) else 0
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         shape = RoundedCornerShape(12.dp),
         modifier = modifier.border(
             1.dp,
-            if (configured) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline,
+            if (configured) color.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
             RoundedCornerShape(12.dp)
         )
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(11.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (configured) color else MaterialTheme.colorScheme.outline)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (configured) color else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (configured && totalCount > 0) {
-                    "$syncedCount / $totalCount • ${syncedCount * 100 / totalCount}%"
-                } else if (configured) {
-                    "Ready"
-                } else {
-                    "Unpaired"
+                text = when {
+                    configured && totalCount > 0 -> "$syncedCount / $totalCount • $pct%"
+                    configured -> "Ready"
+                    else -> "Unpaired"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (configured && totalCount > 0) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (syncedCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = color,
+                    trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                )
+            }
         }
     }
 }
@@ -417,6 +475,13 @@ private fun StoragesBreakdownCard(
     breakdown: StorageBreakdown,
     onPurgeStaging: () -> Unit
 ) {
+    val glass = LocalVaultGlassStyle.current
+    // Theme-aware monochrome segment palette so blobs bar is never invisible white-on-white in Light mode!
+    val blobsColor = if (glass.isDark) PureWhite else PureBlack
+    val thumbsColor = if (glass.isDark) ChromeSilver else Color(0xFF52525B)
+    val dbColor = if (glass.isDark) GraphiteMuted else Color(0xFF71717A)
+    val stagingColor = if (glass.isDark) DimZinc else Color(0xFFA1A1AA)
+
     LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -430,23 +495,26 @@ private fun StoragesBreakdownCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Text("/storages Usage", style = MaterialTheme.typography.titleLarge)
+                Text("/storages Usage", style = MaterialTheme.typography.titleMedium)
             }
-            Text(
-                text = formatBytes(breakdown.totalBytes),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            VaultStatusBadge(text = formatBytes(breakdown.totalBytes), isHighlight = true)
         }
 
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = breakdown.rootPath,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = breakdown.rootPath,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
 
@@ -463,7 +531,7 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.blobsBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(PureWhite)
+                        .background(blobsColor)
                 )
             }
             if (breakdown.thumbsBytes > 0) {
@@ -471,7 +539,7 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.thumbsBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(ChromeSilver)
+                        .background(thumbsColor)
                 )
             }
             if (breakdown.dbBytes > 0) {
@@ -479,7 +547,7 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.dbBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(GraphiteMuted)
+                        .background(dbColor)
                 )
             }
             if (breakdown.stagingBytes > 0) {
@@ -487,28 +555,27 @@ private fun StoragesBreakdownCard(
                     Modifier
                         .weight((breakdown.stagingBytes / total).coerceAtLeast(0.02f))
                         .fillMaxHeight()
-                        .background(DimZinc)
+                        .background(stagingColor)
                 )
             }
         }
 
         Spacer(Modifier.height(12.dp))
-        StorageLegendRow("storages/blobs/ (.mxd)", breakdown.blobsBytes, PureWhite)
-        StorageLegendRow("storages/thumbs/ (.thumb.mxd)", breakdown.thumbsBytes, ChromeSilver)
-        StorageLegendRow("storages/db/ (Room SQLite)", breakdown.dbBytes, GraphiteMuted)
-        StorageLegendRow("storages/staging/ (ephemeral)", breakdown.stagingBytes, DimZinc)
+        StorageLegendRow("storages/blobs/ (.mxd)", breakdown.blobsBytes, blobsColor)
+        StorageLegendRow("storages/thumbs/ (.thumb.mxd)", breakdown.thumbsBytes, thumbsColor)
+        StorageLegendRow("storages/db/ (Room SQLite)", breakdown.dbBytes, dbColor)
+        StorageLegendRow("storages/staging/ (ephemeral)", breakdown.stagingBytes, stagingColor)
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(
+        VaultOutlinedActionButton(
             onClick = onPurgeStaging,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
                 .testTag("purge_staging_button")
         ) {
             Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Wipe /storages/staging Cache")
+            Text("Wipe Staging Cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -574,23 +641,42 @@ private fun PendingQueueRow(item: MediaItemEntity) {
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "PC:${if (item.pcSynced) "✓" else "…"}  HF:${if (item.hfSynced) "✓" else "…"}  •  ${formatBytes(item.encryptedSizeBytes)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (item.uploadProgress in 1..99) {
-                val barCfg = LocalVaultCustomization.current
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { item.uploadProgress / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (barCfg.progressStyle == "thin_glow") 2.dp else 6.dp),
-                    color = MaterialTheme.colorScheme.primary
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VaultStatusBadge(
+                    text = if (item.pcSynced) "PC ✓" else "PC Pending",
+                    isHighlight = item.pcSynced
+                )
+                VaultStatusBadge(
+                    text = if (item.hfSynced) "HF ✓" else "HF Pending",
+                    isHighlight = item.hfSynced
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = formatBytes(item.encryptedSizeBytes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
+            val barCfg = LocalVaultCustomization.current
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = {
+                    if (item.uploadProgress in 1..99) item.uploadProgress / 100f
+                    else (item.protectionCount / 3f).coerceIn(0f, 1f)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (barCfg.progressStyle == "thin_glow") 2.dp else 5.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            )
             if (!item.lastSyncError.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Surface(
@@ -615,34 +701,59 @@ private fun PendingQueueRow(item: MediaItemEntity) {
 @Composable
 private fun SyncLogRow(log: SyncLogEntity) {
     val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.Top
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (log.isError) CrimsonAlert else MaterialTheme.colorScheme.primary)
+            )
+            Text(
+                text = fmt.format(Date(log.timestamp)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            VaultStatusBadge(
+                text = log.target.uppercase(),
+                isError = log.isError,
+                isHighlight = !log.isError
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = fmt.format(Date(log.timestamp)),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(58.dp)
-        )
-        Text(
-            text = log.target.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (log.isError) CrimsonAlert else PlatinumTint,
-            modifier = Modifier.width(64.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = log.message,
+            text = formatFriendlySyncMessage(log.message),
             style = MaterialTheme.typography.bodySmall,
-            color = if (log.isError) CrimsonAlert else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
+            color = if (log.isError) CrimsonAlert else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 15.dp)
         )
     }
+}
+
+private fun formatFriendlySyncMessage(raw: String): String {
+    if (raw.contains("failed to connect to", ignoreCase = true) ||
+        raw.contains("ETIMEDOUT", ignoreCase = true)
+    ) {
+        val hostPort = Regex("""/(\d+\.\d+\.\d+\.\d+)(?:\s*\(port\s*(\d+)\)|:(\d+))""")
+            .find(raw)
+        val addr = if (hostPort != null) {
+            val ip = hostPort.groupValues[1]
+            val port = hostPort.groupValues[2].ifBlank { hostPort.groupValues[3] }
+            "$ip:$port"
+        } else null
+        return when {
+            addr != null && raw.contains("ETIMEDOUT", ignoreCase = true) ->
+                "PC unreachable ($addr timed out)"
+            addr != null -> "PC unreachable ($addr)"
+            else -> "PC unreachable (connection failed)"
+        }
+    }
+    return raw
 }
 
 fun formatBytes(bytes: Long): String {

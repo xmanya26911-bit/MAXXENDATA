@@ -49,8 +49,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -388,19 +390,20 @@ private fun MaxxendataRoot(
                     tonalElevation = 0.dp,
                     modifier = Modifier.drawBehind {
                         drawLine(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = if (glass.isDark) 0.24f else 0.7f),
-                                    Color.Transparent
-                                )
-                            ),
+                            color = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
                             start = Offset(0f, 0f),
                             end = Offset(size.width, 0f),
-                            strokeWidth = 2f
+                            strokeWidth = 1.dp.toPx()
                         )
                     }
                 ) {
+                    val navItemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE4E4E7),
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     orderedTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         NavigationBarItem(
@@ -408,8 +411,9 @@ private fun MaxxendataRoot(
                             onClick = { navigateToTab(tab) },
                             icon = { TabIcon(tab, selected, cfg.iconStyle) },
                             label = if (cfg.navShowLabels) {
-                                { Text(tab.label) }
+                                { Text(tab.label, maxLines = 1) }
                             } else null,
+                            colors = navItemColors,
                             modifier = Modifier.testTag("nav_tab_${tab.route}")
                         )
                     }
@@ -473,6 +477,13 @@ private fun MaxxendataRoot(
                 .padding(innerPadding)
         ) {
             if (showChrome && effectiveNavPosition == "left_rail") {
+                val railItemColors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = if (glass.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE4E4E7),
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 NavigationRail(containerColor = glass.elevatedContainerColor) {
                     orderedTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
@@ -481,8 +492,9 @@ private fun MaxxendataRoot(
                             onClick = { navigateToTab(tab) },
                             icon = { TabIcon(tab, selected, cfg.iconStyle) },
                             label = if (cfg.navShowLabels) {
-                                { Text(tab.label) }
+                                { Text(tab.label, maxLines = 1) }
                             } else null,
+                            colors = railItemColors,
                             modifier = Modifier.testTag("nav_rail_${tab.route}")
                         )
                     }
