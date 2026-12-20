@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
@@ -72,6 +74,7 @@ import com.example.ui.VaultViewModel
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalVaultCustomization
 import com.example.ui.theme.LocalVaultGlassStyle
+import com.example.ui.theme.VaultSectionTitle
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
 import kotlin.math.roundToInt
@@ -156,7 +159,12 @@ fun SettingsPairingScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(screenPad),
+        contentPadding = PaddingValues(
+            start = screenPad,
+            top = screenPad,
+            end = screenPad,
+            bottom = screenPad + 24.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(listGap)
     ) {
         if (cfg.headerStyle != "hidden") {
@@ -164,7 +172,7 @@ fun SettingsPairingScreen(
                 Column(modifier = Modifier.widthIn(max = 720.dp)) {
                     Text(
                         text = formatHeadingText("Pairing & Settings", cfg),
-                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium
+                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
                     )
                     if (cfg.headerStyle != "minimal") {
                         Text(
@@ -217,7 +225,9 @@ fun SettingsPairingScreen(
                             Text(
                                 text = "$activeProfileName • ${customization.appearanceMode.uppercase()} • ${customization.navPosition}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Spacer(Modifier.height(12.dp))
@@ -226,12 +236,12 @@ fun SettingsPairingScreen(
                             shape = RoundedCornerShape(glass.buttonRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(glass.buttonHeight)
+                                .heightIn(min = glass.buttonHeight)
                                 .testTag("open_theme_studio_button")
                         ) {
                             Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Open Appearance & Layout Studio")
+                            Text("Open Appearance & Layout Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,22 +284,22 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                                     .testTag("scan_qr_button")
                             ) {
                                 Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Scan QR Code")
+                                Text("Scan QR", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { showPairingJsonDialog = true },
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                                     .testTag("paste_pairing_json_button")
                             ) {
-                                Text("Paste JSON")
+                                Text("Paste JSON", maxLines = 1)
                             }
                         }
                     }
@@ -302,12 +312,12 @@ fun SettingsPairingScreen(
                             FilterChip(
                                 selected = kdfAlgo == KdfAlgorithm.PBKDF2_SHA256,
                                 onClick = { kdfAlgo = KdfAlgorithm.PBKDF2_SHA256 },
-                                label = { Text("PBKDF2-SHA256") }
+                                label = { Text("PBKDF2-SHA256", maxLines = 1) }
                             )
                             FilterChip(
                                 selected = kdfAlgo == KdfAlgorithm.ARGON2ID,
                                 onClick = { kdfAlgo = KdfAlgorithm.ARGON2ID },
-                                label = { Text("Argon2id") }
+                                label = { Text("Argon2id", maxLines = 1) }
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -359,7 +369,7 @@ fun SettingsPairingScreen(
                             shape = RoundedCornerShape(glass.buttonRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(glass.buttonHeight)
+                                .heightIn(min = glass.buttonHeight)
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -437,7 +447,7 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                                     .testTag("save_pc_button")
                             ) {
                                 Text("Save PC")
@@ -447,7 +457,7 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                                     .testTag("test_pc_button")
                             ) {
                                 Text("Test PC")
@@ -531,18 +541,18 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text("Save HF Keys")
+                                Text("Save HF Keys", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { viewModel.testHfConnection() },
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text("Test Bucket")
+                                Text("Test Bucket", maxLines = 1)
                             }
                         }
                     }
@@ -600,7 +610,9 @@ fun SettingsPairingScreen(
                                 "Watching SAF Folder: ${settings.watchedFolderUri}"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -609,9 +621,9 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text("Pick DCIM/Camera")
+                                Text("Pick DCIM/Camera", maxLines = 1)
                             }
                             if (settings.watchedFolderUri.isNotBlank()) {
                                 OutlinedButton(
@@ -619,9 +631,9 @@ fun SettingsPairingScreen(
                                     shape = RoundedCornerShape(glass.buttonRadius),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(glass.buttonHeight)
+                                        .heightIn(min = glass.buttonHeight)
                                 ) {
-                                    Text("Clear Watcher")
+                                    Text("Clear Watcher", maxLines = 1)
                                 }
                             }
                         }
@@ -670,9 +682,9 @@ fun SettingsPairingScreen(
                                     shape = RoundedCornerShape(glass.buttonRadius),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(glass.buttonHeight)
+                                        .heightIn(min = glass.buttonHeight)
                                 ) {
-                                    Text("Save AI")
+                                    Text("Save AI", maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -682,9 +694,9 @@ fun SettingsPairingScreen(
                                     shape = RoundedCornerShape(glass.buttonRadius),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(glass.buttonHeight)
+                                        .heightIn(min = glass.buttonHeight)
                                 ) {
-                                    Text("Test Nemotron")
+                                    Text("Test Nemotron", maxLines = 1)
                                 }
                             }
                         }
@@ -729,11 +741,11 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
                                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Save OTA")
+                                Text("Save OTA", maxLines = 1)
                             }
                             OutlinedButton(
                                 enabled = !otaState.checking && !otaState.downloading,
@@ -744,9 +756,9 @@ fun SettingsPairingScreen(
                                 shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(glass.buttonHeight)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text(if (otaState.checking) "Checking…" else "Check Update")
+                                Text(if (otaState.checking) "Checking…" else "Check Update", maxLines = 1)
                             }
                         }
                     }
@@ -833,11 +845,7 @@ private fun SectionCard(
             .fillMaxWidth()
             .widthIn(max = 720.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            icon()
-            Spacer(Modifier.width(10.dp))
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
-        }
+        VaultSectionTitle(title = title, icon = icon)
         Spacer(Modifier.height(12.dp))
         content()
     }
