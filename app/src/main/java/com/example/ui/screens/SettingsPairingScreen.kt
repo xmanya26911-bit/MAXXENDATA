@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +43,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -75,10 +80,15 @@ import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LocalVaultCustomization
 import com.example.ui.theme.LocalVaultGlassStyle
 import com.example.ui.theme.VaultSectionTitle
+import com.example.ui.theme.VaultStatusBadge
 import com.example.ui.theme.densityPaddingDp
 import com.example.ui.theme.formatHeadingText
+import com.example.ui.theme.vaultChipColors
+import com.example.ui.theme.vaultSliderColors
+import com.example.ui.theme.vaultSwitchColors
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsPairingScreen(
     viewModel: VaultViewModel,
@@ -163,7 +173,7 @@ fun SettingsPairingScreen(
             start = screenPad,
             top = screenPad,
             end = screenPad,
-            bottom = screenPad + 24.dp
+            bottom = screenPad + 32.dp
         ),
         verticalArrangement = Arrangement.spacedBy(listGap)
     ) {
@@ -172,13 +182,17 @@ fun SettingsPairingScreen(
                 Column(modifier = Modifier.widthIn(max = 720.dp)) {
                     Text(
                         text = formatHeadingText("Pairing & Settings", cfg),
-                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (cfg.headerStyle != "minimal") {
                         Text(
-                            text = "One-Tap QR Pairing • 100% Personalization • Hybrid Targets",
+                            text = "QR Pairing • Theme • Hybrid Sync",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -192,48 +206,33 @@ fun SettingsPairingScreen(
         orderedSections.forEach { sectionKey ->
             when (sectionKey) {
                 "studio" -> item(key = "section_studio") {
-                    SectionCard(title = formatHeadingText("Monochrome Appearance & Layout", cfg), icon = {
-                        Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
+                    SectionCard(
+                        title = formatHeadingText("Appearance & Layout", cfg),
+                        icon = {
+                            Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    ) {
                         val activeProfileName = savedProfiles.firstOrNull { it.id == activeProfileId }?.name ?: "Obsidian Monochrome"
                         Text(
-                            text = "Customize black & white finish (Obsidian, AMOLED, Paper White), navigation bar position, grid/list layout, typography, components, animations, and profiles.",
+                            text = "Customize monochrome finish, navigation position, typography, and layout profiles.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black)
-                                    .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                                    .border(1.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "$activeProfileName • ${customization.appearanceMode.uppercase()} • ${customization.navPosition}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            VaultStatusBadge(text = activeProfileName, isHighlight = true)
+                            VaultStatusBadge(text = customization.appearanceMode.uppercase())
+                            VaultStatusBadge(text = customization.navPosition.replace('_', ' '))
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = onOpenThemeStudio,
                             shape = RoundedCornerShape(glass.buttonRadius),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = glass.buttonHeight)
@@ -241,7 +240,7 @@ fun SettingsPairingScreen(
                         ) {
                             Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Open Appearance & Layout Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Open Appearance Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,30 +249,39 @@ fun SettingsPairingScreen(
                                     clipboardManager.setText(AnnotatedString(viewModel.exportCustomizationBundleJson()))
                                 },
                                 shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.weight(1f)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
                                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Export JSON", maxLines = 1)
+                                Text("Export", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { showCustomImportDialog = true },
                                 shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.weight(1f)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = glass.buttonHeight)
                             ) {
                                 Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Import JSON", maxLines = 1)
+                                Text("Import", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
                 "pairing" -> item(key = "section_pairing") {
-                    SectionCard(title = formatHeadingText("Device Pairing (PC Vault QR)", cfg), icon = {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
+                    SectionCard(
+                        title = formatHeadingText("Device Pairing (QR)", cfg),
+                        icon = {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    ) {
                         Text(
-                            text = "Scan the pairing QR code from your Windows PC Vault app to auto-fill PC URL, shared salt, and HF Bucket S3 keys.",
+                            text = "Scan the QR code from your Windows PC Vault app to sync PC URL, shared salt, and HF Bucket keys.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -282,6 +290,7 @@ fun SettingsPairingScreen(
                             Button(
                                 onClick = onOpenQrScanner,
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
@@ -289,43 +298,64 @@ fun SettingsPairingScreen(
                             ) {
                                 Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Scan QR", maxLines = 1)
+                                Text("Scan QR", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { showPairingJsonDialog = true },
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
                                     .testTag("paste_pairing_json_button")
                             ) {
-                                Text("Paste JSON", maxLines = 1)
+                                Text("Paste JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
                 "crypto" -> item(key = "section_crypto") {
-                    SectionCard(title = formatHeadingText("Shared Cryptography & Biometrics", cfg), icon = {
-                        Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
+                    SectionCard(
+                        title = formatHeadingText("Security & Biometrics", cfg),
+                        icon = {
+                            Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = kdfAlgo == KdfAlgorithm.PBKDF2_SHA256,
                                 onClick = { kdfAlgo = KdfAlgorithm.PBKDF2_SHA256 },
-                                label = { Text("PBKDF2-SHA256", maxLines = 1) }
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                colors = vaultChipColors(),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = kdfAlgo == KdfAlgorithm.PBKDF2_SHA256,
+                                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                    selectedBorderColor = MaterialTheme.colorScheme.primary
+                                ),
+                                label = { Text("PBKDF2-SHA256", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                             FilterChip(
                                 selected = kdfAlgo == KdfAlgorithm.ARGON2ID,
                                 onClick = { kdfAlgo = KdfAlgorithm.ARGON2ID },
-                                label = { Text("Argon2id", maxLines = 1) }
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                colors = vaultChipColors(),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = kdfAlgo == KdfAlgorithm.ARGON2ID,
+                                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                    selectedBorderColor = MaterialTheme.colorScheme.primary
+                                ),
+                                label = { Text("Argon2id", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = saltHex,
                             onValueChange = { saltHex = it },
-                            label = { Text("Shared Salt (Hex)") },
+                            label = { Text("Shared Salt (Hex)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
@@ -333,8 +363,9 @@ fun SettingsPairingScreen(
                             OutlinedTextField(
                                 value = pbkdf2Iter,
                                 onValueChange = { pbkdf2Iter = it.filter { c -> c.isDigit() } },
-                                label = { Text("PBKDF2 Iterations") },
+                                label = { Text("PBKDF2 Iterations", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
@@ -342,15 +373,17 @@ fun SettingsPairingScreen(
                                 OutlinedTextField(
                                     value = argonMem,
                                     onValueChange = { argonMem = it.filter { c -> c.isDigit() } },
-                                    label = { Text("Memory (KiB)") },
+                                    label = { Text("Memory (KiB)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(glass.buttonRadius),
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
                                     value = argonIter,
                                     onValueChange = { argonIter = it.filter { c -> c.isDigit() } },
-                                    label = { Text("Iterations") },
+                                    label = { Text("Iterations", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     singleLine = true,
+                                    shape = RoundedCornerShape(glass.buttonRadius),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -367,16 +400,19 @@ fun SettingsPairingScreen(
                                 )
                             },
                             shape = RoundedCornerShape(glass.buttonRadius),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = glass.buttonHeight)
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Save KDF & Salt")
+                            Text("Save KDF & Salt", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -384,15 +420,15 @@ fun SettingsPairingScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).padding(end = 10.dp)
                             ) {
                                 Icon(Icons.Default.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
-                                    Text("Biometric Session Unlock", style = MaterialTheme.typography.titleMedium)
+                                    Text("Biometric Unlock", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = "Keystore-wrapped key unlocked via fingerprint/face",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        text = "Unlock session key with fingerprint or face",
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -400,6 +436,7 @@ fun SettingsPairingScreen(
                             Switch(
                                 checked = settings.biometricEnabled,
                                 enabled = viewModel.isBiometricHardwareReady(),
+                                colors = vaultSwitchColors(),
                                 onCheckedChange = { enable ->
                                     if (enable) onRequestBiometricEnroll() else viewModel.disableBiometric()
                                 },
@@ -409,15 +446,33 @@ fun SettingsPairingScreen(
                     }
                 }
                 "pc" -> item(key = "section_pc") {
-                    SectionCard(title = formatHeadingText("Primary: Windows PC (D:\\MAXXENDATA)", cfg), icon = {
-                        Icon(Icons.Default.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
+                    SectionCard(
+                        title = formatHeadingText("Windows PC (Primary)", cfg),
+                        icon = {
+                            Icon(Icons.Default.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailing = {
+                            VaultStatusBadge(
+                                text = if (settings.isPcConfigured) "Paired" else "Not Set",
+                                isHighlight = settings.isPcConfigured
+                            )
+                        }
+                    ) {
+                        Text(
+                            text = "Target folder: D:\\MAXXENDATA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = pcUrl,
                             onValueChange = { pcUrl = it },
-                            label = { Text("PC Server URL (LAN or Tailscale)") },
+                            label = { Text("PC Server URL (LAN / Tailscale)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             placeholder = { Text("http://192.168.1.50:4800") },
                             singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("pc_url_input")
@@ -426,54 +481,69 @@ fun SettingsPairingScreen(
                         OutlinedTextField(
                             value = pcToken,
                             onValueChange = { pcToken = it },
-                            label = { Text("Pairing Bearer Token (optional)") },
+                            label = { Text("Pairing Token (optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Offline Fallback Threshold: ${offlineThreshold.roundToInt()} min before switching to HF Bucket",
-                            style = MaterialTheme.typography.bodyMedium
+                            text = "Offline fallback after ${offlineThreshold.roundToInt()} min",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Slider(
                             value = offlineThreshold,
                             onValueChange = { offlineThreshold = it },
-                            valueRange = 5f..180f
+                            valueRange = 5f..180f,
+                            colors = vaultSliderColors()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = { viewModel.updatePcConfig(pcUrl, pcToken, offlineThreshold.roundToInt()) },
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
                                     .testTag("save_pc_button")
                             ) {
-                                Text("Save PC")
+                                Text("Save PC", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { viewModel.testPcConnection() },
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
                                     .testTag("test_pc_button")
                             ) {
-                                Text("Test PC")
+                                Text("Test PC", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
                 "hf" -> item(key = "section_hf") {
-                    SectionCard(title = formatHeadingText("Fallback: Hugging Face S3 Bucket", cfg), icon = {
-                        Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
+                    SectionCard(
+                        title = formatHeadingText("Cloud Backup (HF S3)", cfg),
+                        icon = {
+                            Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailing = {
+                            VaultStatusBadge(
+                                text = if (settings.isHfConfigured) "Ready" else "Not Set",
+                                isHighlight = settings.isHfConfigured
+                            )
+                        }
+                    ) {
                         OutlinedTextField(
                             value = hfEndpoint,
                             onValueChange = { hfEndpoint = it },
-                            label = { Text("S3 Endpoint") },
+                            label = { Text("S3 Endpoint", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
@@ -481,15 +551,17 @@ fun SettingsPairingScreen(
                             OutlinedTextField(
                                 value = hfBucket,
                                 onValueChange = { hfBucket = it },
-                                label = { Text("Private Bucket") },
+                                label = { Text("Bucket", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = hfPrefix,
                                 onValueChange = { hfPrefix = it },
-                                label = { Text("Prefix") },
+                                label = { Text("Prefix", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -497,39 +569,31 @@ fun SettingsPairingScreen(
                         OutlinedTextField(
                             value = hfAccessKey,
                             onValueChange = { hfAccessKey = it },
-                            label = { Text("Access Key (HFAK...)") },
+                            label = { Text("Access Key (HFAK…)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = hfSecretKey,
                             onValueChange = { hfSecretKey = it },
-                            label = { Text("Secret Key (EncryptedSharedPreferences)") },
+                            label = { Text("Secret Key (Encrypted)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Instant Cloud Backup", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "Upload to HF Bucket immediately without waiting for PC offline threshold",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = instantCloud,
-                                onCheckedChange = { instantCloud = it }
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        Spacer(Modifier.height(6.dp))
+                        PolicySwitchRow(
+                            title = "Instant Cloud Backup",
+                            subtitle = "Upload to HF Bucket without waiting for PC offline threshold",
+                            checked = instantCloud,
+                            onCheckedChange = { instantCloud = it }
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = {
@@ -539,31 +603,36 @@ fun SettingsPairingScreen(
                                     )
                                 },
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text("Save HF Keys", maxLines = 1)
+                                Text("Save Keys", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { viewModel.testHfConnection() },
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text("Test Bucket", maxLines = 1)
+                                Text("Test Bucket", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
                 "policies" -> item(key = "section_policies") {
-                    SectionCard(title = formatHeadingText("WorkManager & Folder Watcher", cfg), icon = {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
+                    SectionCard(
+                        title = formatHeadingText("Sync & Folder Watcher", cfg),
+                        icon = {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    ) {
                         PolicySwitchRow(
-                            title = "Background Auto-Sync (WorkManager)",
-                            subtitle = "Periodic 15m hybrid sync across PC D:\\ & HF Bucket",
+                            title = "Background Auto-Sync",
+                            subtitle = "Periodic 15m hybrid sync across PC & HF Bucket",
                             checked = settings.autoSyncEnabled,
                             onCheckedChange = {
                                 viewModel.updateSyncPolicies(
@@ -592,8 +661,8 @@ fun SettingsPairingScreen(
                             }
                         )
                         PolicySwitchRow(
-                            title = "App-Scoped External /storages",
-                            subtitle = "Store blobs/thumbs in external app-scoped /storages directory",
+                            title = "External /storages",
+                            subtitle = "Keep blobs/thumbs in app-scoped external storage",
                             checked = settings.useExternalAppStorage,
                             onCheckedChange = {
                                 viewModel.updateSyncPolicies(
@@ -602,38 +671,37 @@ fun SettingsPairingScreen(
                             }
                         )
 
-                        Spacer(Modifier.height(10.dp))
-                        Text(
+                        Spacer(Modifier.height(8.dp))
+                        VaultStatusBadge(
                             text = if (settings.watchedFolderUri.isBlank()) {
                                 "Folder Watcher: Disabled"
                             } else {
-                                "Watching SAF Folder: ${settings.watchedFolderUri}"
+                                "Watching: ${settings.watchedFolderUri.substringAfterLast('/')}"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            isHighlight = settings.watchedFolderUri.isNotBlank()
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(
                                 onClick = { folderPickerLauncher.launch(null) },
                                 shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = glass.buttonHeight)
                             ) {
-                                Text("Pick DCIM/Camera", maxLines = 1)
+                                Text("Pick Camera Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (settings.watchedFolderUri.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = { viewModel.setWatchedFolderUri(null) },
                                     shape = RoundedCornerShape(glass.buttonRadius),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = glass.buttonHeight)
                                 ) {
-                                    Text("Clear Watcher", maxLines = 1)
+                                    Text("Clear", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -641,38 +709,50 @@ fun SettingsPairingScreen(
                 }
                 "ota" -> item(key = "section_ota") {
                     Column(verticalArrangement = Arrangement.spacedBy(listGap)) {
-                        SectionCard(title = formatHeadingText("AI Memories Studio (Nemotron)", cfg), icon = {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }) {
+                        SectionCard(
+                            title = formatHeadingText("AI Memories (Nemotron)", cfg),
+                            icon = {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            trailing = {
+                                VaultStatusBadge(
+                                    text = if (aiEnabled && aiApiKey.isNotBlank()) "Active" else "Off",
+                                    isHighlight = aiEnabled && aiApiKey.isNotBlank()
+                                )
+                            }
+                        ) {
                             PolicySwitchRow(
-                                title = "Enable Nemotron Omni Vision",
-                                subtitle = "Analyze 384px stripped thumbnails for natural search, highlight clips & reels",
+                                title = "Nemotron Omni Vision",
+                                subtitle = "Analyze 384px stripped thumbnails for search & reels",
                                 checked = aiEnabled,
                                 onCheckedChange = { aiEnabled = it }
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = aiBaseUrl,
                                 onValueChange = { aiBaseUrl = it },
-                                label = { Text("OpenAI-Compatible Base URL") },
+                                label = { Text("API Base URL", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = aiModel,
                                 onValueChange = { aiModel = it },
-                                label = { Text("Vision Model ID") },
+                                label = { Text("Vision Model ID", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = aiApiKey,
                                 onValueChange = { aiApiKey = it },
-                                label = { Text("API Key (EncryptedSharedPreferences)") },
+                                label = { Text("API Key (Encrypted)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(10.dp))
@@ -680,11 +760,12 @@ fun SettingsPairingScreen(
                                 Button(
                                     onClick = { viewModel.updateAiConfig(aiEnabled, aiBaseUrl, aiModel, aiApiKey) },
                                     shape = RoundedCornerShape(glass.buttonRadius),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = glass.buttonHeight)
                                 ) {
-                                    Text("Save AI", maxLines = 1)
+                                    Text("Save AI", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -692,76 +773,92 @@ fun SettingsPairingScreen(
                                         viewModel.testAiConnection()
                                     },
                                     shape = RoundedCornerShape(glass.buttonRadius),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = glass.buttonHeight)
                                 ) {
-                                    Text("Test Nemotron", maxLines = 1)
+                                    Text("Test AI", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
 
-                        SectionCard(title = formatHeadingText("App Auto-Updates (Vercel OTA)", cfg), icon = {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }) {
-                        Text(
-                            text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = otaUrl,
-                            onValueChange = { otaUrl = it },
-                            label = { Text("Vercel OTA Server URL") },
-                            placeholder = { Text("https://maxxendata-ota.vercel.app") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = otaKey,
-                            onValueChange = { otaKey = it },
-                            label = { Text("Optional OTA Access Key") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        PolicySwitchRow(
-                            title = "Auto-Check Updates on Launch",
-                            subtitle = "Automatically notify when a new GitHub Actions APK is published",
-                            checked = autoCheckUpdates,
-                            onCheckedChange = { autoCheckUpdates = it }
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
-                                shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = glass.buttonHeight)
-                            ) {
-                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Save OTA", maxLines = 1)
+                        SectionCard(
+                            title = formatHeadingText("App Updates (OTA)", cfg),
+                            icon = {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            trailing = {
+                                VaultStatusBadge(text = "v${BuildConfig.VERSION_NAME} • ${BuildConfig.VERSION_CODE}")
                             }
-                            OutlinedButton(
-                                enabled = !otaState.checking && !otaState.downloading,
-                                onClick = {
-                                    viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
-                                    viewModel.checkForAppUpdate(silent = false)
-                                },
+                        ) {
+                            OutlinedTextField(
+                                value = otaUrl,
+                                onValueChange = { otaUrl = it },
+                                label = { Text("Vercel OTA URL", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                placeholder = { Text("https://maxxendata-ota.vercel.app") },
+                                singleLine = true,
                                 shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = glass.buttonHeight)
-                            ) {
-                                Text(if (otaState.checking) "Checking…" else "Check Update", maxLines = 1)
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = otaKey,
+                                onValueChange = { otaKey = it },
+                                label = { Text("Access Key (optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            PolicySwitchRow(
+                                title = "Auto-Check on Launch",
+                                subtitle = "Notify when a new signed APK is published",
+                                checked = autoCheckUpdates,
+                                onCheckedChange = { autoCheckUpdates = it }
+                            )
+                            if (!otaState.error.isNullOrBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                VaultStatusBadge(text = otaState.error!!, isError = true)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
+                                    shape = RoundedCornerShape(glass.buttonRadius),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = glass.buttonHeight)
+                                ) {
+                                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Save OTA", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    enabled = !otaState.checking && !otaState.downloading,
+                                    onClick = {
+                                        viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
+                                        viewModel.checkForAppUpdate(silent = false)
+                                    },
+                                    shape = RoundedCornerShape(glass.buttonRadius),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = glass.buttonHeight)
+                                ) {
+                                    if (otaState.checking) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(if (otaState.checking) "Checking…" else "Check Update", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
-                    }
                     }
                 }
             }
@@ -838,6 +935,7 @@ fun SettingsPairingScreen(
 private fun SectionCard(
     title: String,
     icon: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     LiquidGlassCard(
@@ -845,8 +943,8 @@ private fun SectionCard(
             .fillMaxWidth()
             .widthIn(max = 720.dp)
     ) {
-        VaultSectionTitle(title = title, icon = icon)
-        Spacer(Modifier.height(12.dp))
+        VaultSectionTitle(title = title, icon = icon, trailing = trailing)
+        Spacer(Modifier.height(10.dp))
         content()
     }
 }
@@ -869,10 +967,14 @@ private fun PolicySwitchRow(
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            colors = vaultSwitchColors(),
+            onCheckedChange = onCheckedChange
+        )
     }
 }
