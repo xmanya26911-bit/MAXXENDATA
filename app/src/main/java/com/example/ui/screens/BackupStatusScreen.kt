@@ -101,7 +101,12 @@ fun BackupStatusScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(screenPad),
+        contentPadding = PaddingValues(
+            start = screenPad,
+            top = screenPad,
+            end = screenPad,
+            bottom = screenPad + 24.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(listGap)
     ) {
         if (cfg.headerStyle != "hidden") {
@@ -109,7 +114,7 @@ fun BackupStatusScreen(
                 Column(modifier = Modifier.widthIn(max = 720.dp)) {
                     Text(
                         text = formatHeadingText("Backup & /storages", cfg),
-                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium
+                        style = if (cfg.headerStyle == "compact") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
                     )
                     if (cfg.headerStyle != "minimal") {
                         Text(
@@ -385,13 +390,23 @@ private fun TargetStatusPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (configured) color else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (configured) color else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = if (configured) "$syncedCount / $totalCount" else "Unpaired",
+                text = if (configured && totalCount > 0) {
+                    "$syncedCount / $totalCount • ${syncedCount * 100 / totalCount}%"
+                } else if (configured) {
+                    "Ready"
+                } else {
+                    "Unpaired"
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -507,7 +522,7 @@ private fun StorageLegendRow(label: String, bytes: Long, color: Color) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(8.dp)
@@ -515,26 +530,31 @@ private fun StorageLegendRow(label: String, bytes: Long, color: Color) {
                     .background(color)
             )
             Spacer(Modifier.width(8.dp))
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Text(
             text = formatBytes(bytes),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }
 
 @Composable
 private fun PendingQueueRow(item: MediaItemEntity) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .widthIn(max = 720.dp),
+        contentPadding = 12.dp
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -572,13 +592,21 @@ private fun PendingQueueRow(item: MediaItemEntity) {
                 )
             }
             if (!item.lastSyncError.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = item.lastSyncError,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CrimsonAlert,
-                    maxLines = 2
-                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = CrimsonAlert.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.lastSyncError,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrimsonAlert,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
     }
@@ -590,19 +618,29 @@ private fun SyncLogRow(log: SyncLogEntity) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.Top
     ) {
         Text(
-            text = "${fmt.format(Date(log.timestamp))} [${log.target}]",
+            text = fmt.format(Date(log.timestamp)),
             style = MaterialTheme.typography.labelSmall,
-            color = if (log.isError) CrimsonAlert else PlatinumTint
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(58.dp)
         )
-        Spacer(Modifier.width(8.dp))
+        Text(
+            text = log.target.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (log.isError) CrimsonAlert else PlatinumTint,
+            modifier = Modifier.width(64.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(6.dp))
         Text(
             text = log.message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (log.isError) CrimsonAlert else MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall,
+            color = if (log.isError) CrimsonAlert else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
         )
     }
 }
