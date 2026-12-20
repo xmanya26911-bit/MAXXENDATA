@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -102,7 +103,7 @@ fun VaultLockScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = if (imeVisible) 12.dp else 24.dp),
+                .padding(horizontal = 20.dp, vertical = if (imeVisible) 10.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (imeVisible) Arrangement.Top else Arrangement.Center
         ) {
@@ -110,94 +111,150 @@ fun VaultLockScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp),
-                contentPadding = 22.dp
+                contentPadding = if (imeVisible) 16.dp else 22.dp
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                Box(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(PureBlack)
-                        .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_maxxen_emblem),
-                        contentDescription = "MAXXENDATA Logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = "MAXXENDATA",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-
-                Spacer(Modifier.height(6.dp))
-
-                Text(
-                    text = if (isFirstSetup) {
-                        "Initialize Zero-Knowledge Media Vault"
+                    if (imeVisible) {
+                        // Compact header while keyboard is open so logo, title,
+                        // passphrase field, error, and Unlock all fit without clipping.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(PureBlack)
+                                    .border(1.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_maxxen_emblem),
+                                    contentDescription = "MAXXENDATA Logo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "MAXXENDATA",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isFirstSetup) "Initialize Vault" else "Vault Locked • AES-256-GCM",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                     } else {
-                        "Vault Locked • AES-256-GCM (MXD1)"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(PureBlack)
+                                .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_maxxen_emblem),
+                                contentDescription = "MAXXENDATA Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
 
-                Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(14.dp))
 
-                // KDF & Salt parameter pill
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        RoundedCornerShape(12.dp)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Key,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        val algoLabel = settings.kdfParams.algorithm.name
-                        val saltPreview = settings.kdfParams.saltHex.take(12)
                         Text(
-                            text = "$algoLabel • Salt $saltPreview…",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = "MAXXENDATA",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
 
-                Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(6.dp))
+
+                        Text(
+                            text = if (isFirstSetup) {
+                                "Initialize Zero-Knowledge Media Vault"
+                            } else {
+                                "Vault Locked • AES-256-GCM (MXD1)"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        // KDF & Salt parameter pill
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                RoundedCornerShape(12.dp)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Key,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                val algoLabel = settings.kdfParams.algorithm.name
+                                val saltPreview = settings.kdfParams.saltHex.take(12)
+                                Text(
+                                    text = "$algoLabel • Salt $saltPreview…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(20.dp))
+                    }
 
                 OutlinedTextField(
                     value = passphrase,
                     onValueChange = { passphrase = it },
                     label = {
-                        Text(if (isFirstSetup) "Create / Enter Master Passphrase" else "Master Passphrase")
+                        Text(
+                            if (isFirstSetup) "Create Master Passphrase" else "Master Passphrase",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     },
-                    placeholder = { Text("Shared passphrase matching PC Vault", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = {
+                        Text(
+                            "Enter passphrase",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     singleLine = true,
                     isError = !errorMessage.isNullOrBlank(),
+                    shape = RoundedCornerShape(glass.buttonRadius),
                     visualTransformation = if (showPassphrase) {
                         VisualTransformation.None
                     } else {
@@ -230,25 +287,26 @@ fun VaultLockScreen(
                 )
 
                 if (!errorMessage.isNullOrBlank()) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = errorMessage,
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(if (imeVisible) 12.dp else 18.dp))
 
                 Button(
                     onClick = { onUnlockPassphrase(passphrase, isFirstSetup) },
                     enabled = !isUnlocking && passphrase.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = glass.buttonHeight)
                         .testTag("unlock_vault_button"),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(glass.buttonRadius)
                 ) {
                     if (isUnlocking) {
                         CircularProgressIndicator(
@@ -257,7 +315,7 @@ fun VaultLockScreen(
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text("Deriving 256-bit Master Key…", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Deriving Key…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         Icon(
                             imageVector = Icons.Default.LockOpen,
@@ -266,73 +324,78 @@ fun VaultLockScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (isFirstSetup) "Unlock & Initialize Vault" else "Unlock Vault",
+                            text = if (isFirstSetup) "Unlock & Initialize" else "Unlock Vault",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                if (!isFirstSetup && settings.biometricEnabled && settings.hasWrappedBiometricKey && biometricAvailable) {
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = onRequestBiometricUnlock,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = glass.buttonHeight)
-                            .testTag("biometric_unlock_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Fingerprint,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Unlock with Biometrics")
+                if (!imeVisible) {
+                    if (!isFirstSetup && settings.biometricEnabled && settings.hasWrappedBiometricKey && biometricAvailable) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onRequestBiometricUnlock,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = glass.buttonHeight)
+                                .testTag("biometric_unlock_button"),
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Unlock with Biometrics", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                }
 
-                Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(16.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenQrPairing,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = glass.buttonHeight)
-                            .testTag("lock_scan_qr_button"),
-                        shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pair QR", maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = { showJsonDialog = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = glass.buttonHeight)
-                            .testTag("lock_paste_pairing_button"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Restore,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import Salt", maxLines = 1)
+                        OutlinedButton(
+                            onClick = onOpenQrPairing,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = glass.buttonHeight)
+                                .testTag("lock_scan_qr_button"),
+                            shape = RoundedCornerShape(glass.buttonRadius)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Pair QR", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = { showJsonDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = glass.buttonHeight)
+                                .testTag("lock_paste_pairing_button"),
+                            shape = RoundedCornerShape(glass.buttonRadius)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Restore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 }

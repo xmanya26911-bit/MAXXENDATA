@@ -28,9 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SelectableChipColors
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,14 +161,14 @@ fun LiquidGlassBackdrop(
                 // Layer 2: Multi-scale architectural grid (28dp minor + 112dp major + node ticks)
                 val gridLineColor = if (glass.isDark) PureWhite else PureBlack
                 val minorAlpha = when {
-                    glass.isAmoled -> 0.018f
-                    glass.isDark -> 0.030f
-                    else -> 0.030f
+                    glass.isAmoled -> 0.016f
+                    glass.isDark -> 0.026f
+                    else -> 0.022f
                 }
                 val majorAlpha = when {
-                    glass.isAmoled -> 0.038f
-                    glass.isDark -> 0.058f
-                    else -> 0.052f
+                    glass.isAmoled -> 0.032f
+                    glass.isDark -> 0.048f
+                    else -> 0.040f
                 }
                 val minorStep = 28.dp.toPx()
                 val majorStep = minorStep * 4f
@@ -199,8 +205,8 @@ fun LiquidGlassBackdrop(
                     }
 
                     // Crisp intersection ticks on major 112dp grid vertices
-                    val tickHalf = 2.5.dp.toPx()
-                    val nodeColor = gridLineColor.copy(alpha = majorAlpha * 1.2f)
+                    val tickHalf = 2.0.dp.toPx()
+                    val nodeColor = gridLineColor.copy(alpha = majorAlpha * 1.1f)
                     var gx = 0f
                     while (gx <= size.width) {
                         var gy = 0f
@@ -292,7 +298,7 @@ fun LiquidGlassCard(
         color = glass.cardContainerColor,
         shape = shape,
         tonalElevation = 0.dp,
-        shadowElevation = if (glass.isAmoled) 0.dp else glass.cardElevation,
+        shadowElevation = 0.dp,
         modifier = modifier
             .clip(shape)
             .then(borderModifier)
@@ -381,7 +387,7 @@ fun VaultActionButton(
             containerColor = containerColor,
             contentColor = contentColor
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = modifier
             .heightIn(min = height)
             .vaultPressableScale(interactionSource),
@@ -407,7 +413,7 @@ fun VaultOutlinedActionButton(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(glass.buttonRadius),
         border = BorderStroke(glass.borderWidth.coerceAtLeast(1.dp), MaterialTheme.colorScheme.outline),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = modifier
             .heightIn(min = height)
             .vaultPressableScale(interactionSource),
@@ -440,14 +446,15 @@ val VaultFieldGap = 10.dp
 fun VaultSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
-    icon: (@Composable () -> Unit)? = null
+    icon: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                 icon()
             }
             Spacer(Modifier.width(10.dp))
@@ -458,6 +465,102 @@ fun VaultSectionTitle(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
+        )
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+    }
+}
+
+/**
+ * High-contrast monochrome switch colors that keep the unchecked thumb clearly
+ * visible on both Paper Light and Obsidian/AMOLED Dark cards.
+ */
+@Composable
+fun vaultSwitchColors(): SwitchColors {
+    val glass = LocalVaultGlassStyle.current
+    return SwitchDefaults.colors(
+        checkedThumbColor = if (glass.isDark) PureBlack else PureWhite,
+        checkedTrackColor = MaterialTheme.colorScheme.primary,
+        checkedBorderColor = MaterialTheme.colorScheme.primary,
+        uncheckedThumbColor = if (glass.isDark) ChromeSilver else Color(0xFF52525B),
+        uncheckedTrackColor = if (glass.isDark) Color(0xFF1F1F23) else Color(0xFFE4E4E7),
+        uncheckedBorderColor = if (glass.isDark) Color(0xFF52525B) else Color(0xFFA1A1AA),
+        disabledUncheckedThumbColor = if (glass.isDark) DimZinc else Color(0xFFA1A1AA),
+        disabledUncheckedTrackColor = if (glass.isDark) Color(0xFF18181B) else Color(0xFFF4F4F5),
+        disabledUncheckedBorderColor = if (glass.isDark) Color(0xFF27272A) else Color(0xFFD4D4D8)
+    )
+}
+
+/**
+ * Unified monochrome chip colors with unmistakable active state.
+ */
+@Composable
+fun vaultChipColors(): SelectableChipColors {
+    return FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+    )
+}
+
+/**
+ * Clean monochrome slider palette matching the refined B&W design system.
+ */
+@Composable
+fun vaultSliderColors(): SliderColors {
+    val glass = LocalVaultGlassStyle.current
+    return SliderDefaults.colors(
+        thumbColor = MaterialTheme.colorScheme.primary,
+        activeTrackColor = MaterialTheme.colorScheme.primary,
+        inactiveTrackColor = if (glass.isDark) Color(0xFF27272A) else Color(0xFFE4E4E7),
+        activeTickColor = Color.Transparent,
+        inactiveTickColor = Color.Transparent
+    )
+}
+
+/**
+ * Compact pill badge for status labels, target states, and metadata tags.
+ */
+@Composable
+fun VaultStatusBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    isHighlight: Boolean = false
+) {
+    val glass = LocalVaultGlassStyle.current
+    val bgColor = when {
+        isError -> CrimsonAlert.copy(alpha = if (glass.isDark) 0.18f else 0.12f)
+        isHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = if (glass.isDark) 0.18f else 0.10f)
+        else -> if (glass.isDark) PureWhite.copy(alpha = 0.08f) else Color(0xFFF4F4F5)
+    }
+    val fgColor = when {
+        isError -> CrimsonAlert
+        isHighlight -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val borderCol = when {
+        isError -> CrimsonAlert.copy(alpha = 0.35f)
+        isHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = if (glass.isDark) 0.4f else 0.7f)
+    }
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(999.dp),
+        modifier = modifier.border(0.8.dp, borderCol, RoundedCornerShape(999.dp))
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = fgColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
