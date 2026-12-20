@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.storage.VaultSettingsSnapshot
@@ -117,10 +118,10 @@ fun VaultLockScreen(
                 ) {
                 Box(
                     modifier = Modifier
-                        .size(112.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .size(96.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .background(PureBlack)
-                        .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                        .border(1.5.dp, ChromeSilver.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_maxxen_emblem),
@@ -130,11 +131,11 @@ fun VaultLockScreen(
                     )
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Text(
                     text = "MAXXENDATA",
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
@@ -179,7 +180,9 @@ fun VaultLockScreen(
                         Text(
                             text = "$algoLabel • Salt $saltPreview…",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -192,8 +195,9 @@ fun VaultLockScreen(
                     label = {
                         Text(if (isFirstSetup) "Create / Enter Master Passphrase" else "Master Passphrase")
                     },
-                    placeholder = { Text("Shared passphrase matching PC Vault") },
+                    placeholder = { Text("Shared passphrase matching PC Vault", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
+                    isError = !errorMessage.isNullOrBlank(),
                     visualTransformation = if (showPassphrase) {
                         VisualTransformation.None
                     } else {
@@ -253,7 +257,7 @@ fun VaultLockScreen(
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text("Deriving 256-bit Master Key…")
+                        Text("Deriving 256-bit Master Key…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         Icon(
                             imageVector = Icons.Default.LockOpen,
@@ -261,7 +265,11 @@ fun VaultLockScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(if (isFirstSetup) "Unlock & Initialize Vault" else "Unlock Vault")
+                        Text(
+                            text = if (isFirstSetup) "Unlock & Initialize Vault" else "Unlock Vault",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
