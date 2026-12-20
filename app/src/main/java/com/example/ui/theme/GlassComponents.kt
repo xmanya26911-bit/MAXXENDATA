@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -45,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.storage.VaultCustomizationConfig
@@ -150,14 +155,14 @@ fun LiquidGlassBackdrop(
                 // Layer 2: Multi-scale architectural grid (28dp minor + 112dp major + node ticks)
                 val gridLineColor = if (glass.isDark) PureWhite else PureBlack
                 val minorAlpha = when {
-                    glass.isAmoled -> 0.025f
-                    glass.isDark -> 0.042f
-                    else -> 0.040f
+                    glass.isAmoled -> 0.018f
+                    glass.isDark -> 0.030f
+                    else -> 0.030f
                 }
                 val majorAlpha = when {
-                    glass.isAmoled -> 0.055f
-                    glass.isDark -> 0.085f
-                    else -> 0.075f
+                    glass.isAmoled -> 0.038f
+                    glass.isDark -> 0.058f
+                    else -> 0.052f
                 }
                 val minorStep = 28.dp.toPx()
                 val majorStep = minorStep * 4f
@@ -194,8 +199,8 @@ fun LiquidGlassBackdrop(
                     }
 
                     // Crisp intersection ticks on major 112dp grid vertices
-                    val tickHalf = 3.dp.toPx()
-                    val nodeColor = gridLineColor.copy(alpha = majorAlpha * 1.4f)
+                    val tickHalf = 2.5.dp.toPx()
+                    val nodeColor = gridLineColor.copy(alpha = majorAlpha * 1.2f)
                     var gx = 0f
                     while (gx <= size.width) {
                         var gy = 0f
@@ -421,4 +426,38 @@ fun VaultSectionHeader(
         style = MaterialTheme.typography.titleLarge,
         modifier = modifier
     )
+}
+
+/** Unified vertical rhythm tokens for every screen. */
+val VaultSectionGap = 16.dp
+val VaultFieldGap = 10.dp
+
+/**
+ * Standard section heading: 30dp icon slot + titleMedium title with 2-line
+ * ellipsis so long headings never clip inside glass cards.
+ */
+@Composable
+fun VaultSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                icon()
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
