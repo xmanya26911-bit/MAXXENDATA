@@ -25,6 +25,7 @@ import com.example.data.db.MediaItemEntity
 import com.example.data.db.SyncLogEntity
 import com.example.data.db.VaultDao
 import com.example.data.network.CompanionAiSyncUpdate
+import com.example.data.network.CompanionTimelineItem
 import com.example.data.network.GitHubLedgerClient
 import com.example.data.network.GitHubLedgerConfig
 import com.example.data.network.HfS3Config
@@ -371,7 +372,7 @@ class VaultRepository(
                         } else {
                             val blobFile = storageManager.blobFile(item.uuid)
                             val putRes = hfClient.putObjectFile(hfCfg, blobKey, blobFile) { pct ->
-                                kotlinx.coroutines.runBlocking {
+                                bgScope.launch {
                                     vaultDao.updateUploadProgress(item.uuid, pct)
                                 }
                             }
@@ -402,11 +403,13 @@ class VaultRepository(
                 }
 
                 vaultDao.trimOldLogs()
+                val edgePushed = syncPhoneMetadataToEdgeInternal(settings)
                 val pulledCount = syncRemoteTimelineToPhoneInternal().getOrDefault(0)
                 syncCustomizationProfileInternal()
                 val summaryMsg = buildString {
                     append("PC: $pcUploaded up, $pcDedupSkipped dedup")
                     if (shouldRunHf) append(" • HF: $hfUploaded up")
+                    if (edgePushed > 0) append(" • Edge: $edgePushed meta")
                     if (pulledCount > 0) append(" • +$pulledCount pulled")
                 }
                 _syncStatusMessage.value = summaryMsg
@@ -642,6 +645,14 @@ class VaultRepository(
                     }
 
                     val pcDeleted = flushPendingPcDeletions(settings)
+                    if (settings.isEdgeConfigured && requestedDedupIds.isNotEmpty()) {
+                        pcClient.deleteCompanionMediaBatch(
+                            baseUrl = settings.edgeServerUrl,
+                            authToken = settings.edgeAuthToken,
+                            dedupIds = requestedDedupIds,
+                            alsoDeleteHf = false
+                        )
+                    }
                     val pcQueuedOffline = settings.isPcConfigured && !pcDeleted
                     runCatching { rebuildLocalEncryptedManifestCache() }
 
@@ -675,13 +686,74 @@ class VaultRepository(
             }
         }
 
+    private fun entityToCompanionItem(entity: MediaItemEntity): CompanionTimelineItem {
+        val tags = entity.aiTagsList()
+        val box = if (entity.subjectBoxJson.isNotBlank()) {
+            runCatching {
+                val arr = JSONArray(entity.subjectBoxJson)
+                if (arr.length() == 4) List(4) { i -> arr.getDouble(i).toFloat() } else null
+            }.getOrNull()
+        } else null
+        return CompanionTimelineItem(
+            uuid = entity.uuid,
+            originalFilename = entity.originalFilename,
+            mimeType = entity.mimeType,
+            captureTimestamp = entity.captureTimestamp,
+            importedAt = entity.importedAt,
+            originalSizeBytes = entity.originalSizeBytes,
+            encryptedSizeBytes = entity.encryptedSizeBytes,
+            thumbSizeBytes = entity.thumbSizeBytes,
+            dedupId = entity.dedupId,
+            blobSha256 = entity.blobSha256,
+            isVideo = entity.isVideo,
+            durationMs = entity.durationMs,
+            width = entity.width,
+            height = entity.height,
+            pcSynced = entity.pcSynced,
+            hfSynced = entity.hfSynced,
+            latitude = entity.latitude,
+            longitude = entity.longitude,
+            placeName = entity.placeName,
+            cameraModel = entity.cameraModel,
+            subSecTimeMs = entity.subSecTimeMs,
+            burstGroupId = entity.burstGroupId,
+            aiTags = tags,
+            aiCaption = entity.aiCaption,
+            aiCategory = entity.aiCategory,
+            aestheticScore = entity.aestheticScore,
+            highlightStartMs = entity.highlightStartMs,
+            highlightEndMs = entity.highlightEndMs,
+            is3DCapable = entity.is3DCapable,
+            subjectBox = box,
+            aiIndexedAt = entity.aiIndexedAt
+        )
+    }
+
+    private suspend fun syncPhoneMetadataToEdgeInternal(settings: VaultSettingsSnapshot): Int {
+        if (!settings.isEdgeConfigured) return 0
+        return runCatching {
+            val allLocal = vaultDao.getAllMediaOnce().map { entityToCompanionItem(it) }
+            val pushed = if (allLocal.isNotEmpty()) {
+                pcClient.pushCompanionItemsUpsert(
+                    baseUrl = settings.edgeServerUrl,
+                    authToken = settings.edgeAuthToken,
+                    items = allLocal
+                ).getOrDefault(0)
+            } else 0
+            pcClient.triggerHfSyncOnEdge(settings.edgeServerUrl, settings.edgeAuthToken)
+            pushed
+        }.getOrDefault(0)
+    }
+
     private suspend fun syncRemoteTimelineToPhoneInternal(): Result<Int> {
         return runCatching {
             val settings = prefs.snapshot()
             flushPendingPcDeletions(settings)
             var sourceLabel = ""
 
-            val pcPayload = if (settings.isPcConfigured) {
+            var pcPayload: com.example.data.network.CompanionTimelineResponse? = null
+            // Tier 1: Windows PC (LAN / Tailscale)
+            if (settings.isPcConfigured) {
                 if (settings.aiApiKey.isBlank()) {
                     pcClient.fetchAiConfig(settings.pcServerUrl, settings.pcAuthToken).getOrNull()?.let { remoteAi ->
                         prefs.aiEnabled = remoteAi.aiEnabled
@@ -690,9 +762,26 @@ class VaultRepository(
                         if (remoteAi.aiApiKey.isNotBlank()) prefs.aiApiKey = remoteAi.aiApiKey
                     }
                 }
-                pcClient.fetchCompanionTimelinePayload(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
-            } else {
-                null
+                pcPayload = pcClient.fetchCompanionTimelinePayload(settings.pcServerUrl, settings.pcAuthToken).getOrNull()
+                if (pcPayload != null) {
+                    markPcReachable()
+                    sourceLabel = "PC D:\\"
+                }
+            }
+            // Tier 2: Cloudflare Edge D1 (permanent free global edge fallback)
+            if (pcPayload == null && settings.isEdgeConfigured) {
+                pcPayload = pcClient.fetchCompanionTimelinePayload(settings.edgeServerUrl, settings.edgeAuthToken).getOrNull()
+                if (pcPayload != null) {
+                    sourceLabel = "Cloudflare Edge"
+                }
+            }
+            // Tier 3: Render Backup server (kept warm every 5 min by Cloudflare Cron)
+            if (pcPayload == null && settings.isRenderConfigured) {
+                val token = settings.edgeAuthToken.ifBlank { settings.pcAuthToken }
+                pcPayload = pcClient.fetchCompanionTimelinePayload(settings.renderBackupUrl, token).getOrNull()
+                if (pcPayload != null) {
+                    sourceLabel = "Render Backup"
+                }
             }
             val pcItems = pcPayload?.items
 
@@ -727,7 +816,7 @@ class VaultRepository(
             val existingByDedup = survivingExisting.associateBy { it.dedupId.lowercase() }
 
             val remoteList: List<RemoteSyncCandidate> = if (!pcItems.isNullOrEmpty() || (pcItems != null && tombstones.isNotEmpty())) {
-                sourceLabel = "PC D:\\"
+                if (sourceLabel.isBlank()) sourceLabel = "PC D:\\"
                 pcItems
                     .filter { it.dedupId.trim().lowercase() !in tombstones }
                     .map { RemoteSyncCandidate(item = it, authoritativeMetadata = true) }
@@ -1171,6 +1260,14 @@ class VaultRepository(
         val url = prefs.pcServerUrl
         if (url.isBlank()) return Result.failure(IllegalArgumentException("PC Server URL is empty"))
         return pcClient.pingHealth(url, prefs.pcAuthToken)
+    }
+
+    suspend fun testEdgeConnection(): Result<String> {
+        val url = prefs.edgeServerUrl
+        if (url.isBlank()) return Result.failure(IllegalArgumentException("Edge URL is empty"))
+        return pcClient.pingHealth(url, prefs.edgeAuthToken).map {
+            "Connected to Cloudflare Edge D1 ($url)"
+        }
     }
 
     suspend fun testHfConnection(): Result<String> {
