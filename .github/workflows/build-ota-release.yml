@@ -272,3 +272,18 @@ jobs:
             sleep 1
           done
           echo "Cloudflare mirror still syncing; 5-min Cron Trigger will finish it automatically."
+
+      - name: Verify Cloudflare mirror SHA-256
+        continue-on-error: true
+        run: |
+          EXPECT=$(python3 -c 'import json;print(json.load(open("ota_out/release-meta.json"))["sha256"])')
+          URL="https://maxxendata-edge.maxxen-brain.workers.dev/api/ota/download?platform=android"
+          for i in $(seq 1 12); do
+            curl -sS --max-time 120 "$URL" -o /tmp/mirror.apk || true
+            GOT=$(sha256sum /tmp/mirror.apk | awk '{print $1}')
+            echo "attempt $i: expect=$EXPECT got=$GOT"
+            if [ "$GOT" = "$EXPECT" ]; then echo "Cloudflare APK mirror VERIFIED."; exit 0; fi
+            curl -sS -X POST "https://maxxendata-edge.maxxen-brain.workers.dev/api/ota/sync?platform=android" >/dev/null || true
+            sleep 3
+          done
+          echo "::warning::Cloudflare APK mirror SHA mismatch after retries."
