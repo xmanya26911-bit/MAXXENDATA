@@ -37,7 +37,10 @@ data class VaultPairingPayload(
     val aiEnabled: Boolean? = null,
     val aiApiBaseUrl: String? = null,
     val aiApiKey: String? = null,
-    val aiModel: String? = null
+    val aiModel: String? = null,
+    val edgeUrl: String? = null,
+    val edgeToken: String? = null,
+    val renderBackupUrl: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -109,9 +112,14 @@ data class VaultSettingsSnapshot(
     val aiApiBaseUrl: String = EncryptedVaultPreferences.DEFAULT_AI_BASE_URL,
     val aiApiKey: String = "",
     val aiModel: String = EncryptedVaultPreferences.DEFAULT_AI_MODEL,
-    val themeConfig: VaultThemeConfig = VaultThemeConfig()
+    val themeConfig: VaultThemeConfig = VaultThemeConfig(),
+    val edgeServerUrl: String = EncryptedVaultPreferences.DEFAULT_EDGE_URL,
+    val edgeAuthToken: String = "",
+    val renderBackupUrl: String = ""
 ) {
     val isPcConfigured: Boolean get() = pcServerUrl.isNotBlank()
+    val isEdgeConfigured: Boolean get() = edgeServerUrl.isNotBlank() && edgeAuthToken.isNotBlank()
+    val isRenderConfigured: Boolean get() = renderBackupUrl.isNotBlank()
     val isHfConfigured: Boolean get() = hfBucket.isNotBlank() && hfAccessKey.isNotBlank() && hfSecretKey.isNotBlank()
     val isGithubConfigured: Boolean get() = githubOwner.isNotBlank() && githubRepo.isNotBlank() && githubPat.isNotBlank()
     val isOtaConfigured: Boolean get() = otaServerUrl.isNotBlank()
@@ -216,6 +224,18 @@ class EncryptedVaultPreferences(context: Context) {
     var pcAuthToken: String
         get() = prefs.getString(KEY_PC_TOKEN, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_PC_TOKEN, value.trim()).apply()
+
+    var edgeServerUrl: String
+        get() = prefs.getString(KEY_EDGE_URL, DEFAULT_EDGE_URL).orEmpty().ifBlank { DEFAULT_EDGE_URL }
+        set(value) = prefs.edit().putString(KEY_EDGE_URL, value.trim().trimEnd('/').ifBlank { DEFAULT_EDGE_URL }).apply()
+
+    var edgeAuthToken: String
+        get() = prefs.getString(KEY_EDGE_TOKEN, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_EDGE_TOKEN, value.trim()).apply()
+
+    var renderBackupUrl: String
+        get() = prefs.getString(KEY_RENDER_BACKUP_URL, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_RENDER_BACKUP_URL, value.trim().trimEnd('/')).apply()
 
     var pcOfflineThresholdMinutes: Int
         get() = prefs.getInt(KEY_PC_OFFLINE_THRESHOLD_MIN, 30)
@@ -510,6 +530,9 @@ class EncryptedVaultPreferences(context: Context) {
             payload.aiApiBaseUrl?.let { if (it.isNotBlank()) aiApiBaseUrl = it }
             payload.aiApiKey?.let { if (it.isNotBlank()) aiApiKey = it }
             payload.aiModel?.let { if (it.isNotBlank()) aiModel = it }
+            payload.edgeUrl?.let { if (it.isNotBlank()) edgeServerUrl = it }
+            payload.edgeToken?.let { if (it.isNotBlank()) edgeAuthToken = it }
+            payload.renderBackupUrl?.let { if (it.isNotBlank()) renderBackupUrl = it }
             payload
         }
     }
@@ -549,7 +572,10 @@ class EncryptedVaultPreferences(context: Context) {
         aiApiBaseUrl = aiApiBaseUrl,
         aiApiKey = aiApiKey,
         aiModel = aiModel,
-        themeConfig = getThemeConfig()
+        themeConfig = getThemeConfig(),
+        edgeServerUrl = edgeServerUrl,
+        edgeAuthToken = edgeAuthToken,
+        renderBackupUrl = renderBackupUrl
     )
 
     companion object {
@@ -565,6 +591,10 @@ class EncryptedVaultPreferences(context: Context) {
         private const val KEY_WRAPPED_MASTER_IV = "wrapped_master_iv"
         private const val KEY_PC_URL = "pc_url"
         private const val KEY_PC_TOKEN = "pc_token"
+        private const val KEY_EDGE_URL = "edge_url_v1"
+        private const val KEY_EDGE_TOKEN = "edge_token_v1"
+        private const val KEY_RENDER_BACKUP_URL = "render_backup_url_v1"
+        const val DEFAULT_EDGE_URL = "https://maxxendata-edge.maxxen-brain.workers.dev"
         private const val KEY_PC_OFFLINE_THRESHOLD_MIN = "pc_offline_threshold_min"
         private const val KEY_LAST_PC_REACHABLE = "last_pc_reachable"
         private const val KEY_LAST_PC_FAILED = "last_pc_failed"

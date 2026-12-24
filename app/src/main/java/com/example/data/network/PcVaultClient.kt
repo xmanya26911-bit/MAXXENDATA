@@ -106,6 +106,18 @@ data class CompanionTimelineResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class CompanionItemsUpsertRequest(
+    val items: List<CompanionTimelineItem>
+)
+
+@JsonClass(generateAdapter = true)
+data class CompanionItemsUpsertResponse(
+    val ok: Boolean = true,
+    val applied: Int = 0,
+    val updatedAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
 data class CompanionDeleteBatchRequest(
     val dedupIds: List<String>,
     val alsoDeleteHf: Boolean = true
@@ -146,6 +158,8 @@ class PcVaultClient {
     private val dedupRespAdapter = moshi.adapter(CheckDedupResponse::class.java)
     private val statusRespAdapter = moshi.adapter(UploadStatusResponse::class.java)
     private val timelineRespAdapter = moshi.adapter(CompanionTimelineResponse::class.java)
+    private val upsertReqAdapter = moshi.adapter(CompanionItemsUpsertRequest::class.java)
+    private val upsertRespAdapter = moshi.adapter(CompanionItemsUpsertResponse::class.java)
     private val deleteReqAdapter = moshi.adapter(CompanionDeleteBatchRequest::class.java)
     private val deleteRespAdapter = moshi.adapter(CompanionDeleteBatchResponse::class.java)
     private val profileAdapter = moshi.adapter(CompanionProfilePayload::class.java)
@@ -518,6 +532,45 @@ class PcVaultClient {
             val req = Request.Builder().url(url).post(body).withAuth(authToken).build()
             transferClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("PC AI sync failed: HTTP ${resp.code}")
+                Unit
+            }
+        }
+    }
+
+    suspend fun pushCompanionItemsUpsert(
+        baseUrl: String,
+        authToken: String,
+        items: List<CompanionTimelineItem>
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (items.isEmpty()) return@runCatching 0
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/items/upsert"
+            var totalApplied = 0
+            items.chunked(100).forEach { batch ->
+                val json = upsertReqAdapter.toJson(CompanionItemsUpsertRequest(batch))
+                val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+                val req = Request.Builder().url(url).post(body).withAuth(authToken).build()
+                transferClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Edge upsert failed: HTTP ${resp.code}")
+                    val raw = resp.body?.string().orEmpty()
+                    val parsed = if (raw.isNotBlank()) upsertRespAdapter.fromJson(raw) else null
+                    totalApplied += parsed?.applied ?: batch.size
+                }
+            }
+            totalApplied
+        }
+    }
+
+    suspend fun triggerHfSyncOnEdge(
+        baseUrl: String,
+        authToken: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/sync-hf"
+            val body = "{}".toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder().url(url).post(body).withAuth(authToken).build()
+            discoveryClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Edge HF sync failed: HTTP ${resp.code}")
                 Unit
             }
         }
