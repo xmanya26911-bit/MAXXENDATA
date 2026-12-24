@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
@@ -45,9 +44,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
@@ -70,14 +67,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.Brush
-import com.example.data.ai.MemoryCluster
-import com.example.data.ai.MemoryKind
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -137,10 +130,7 @@ fun TimelineScreen(
     val activeFilter by viewModel.timelineFilter.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
-    val memories by viewModel.memories.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val isAiIndexing by viewModel.isAiIndexing.collectAsStateWithLifecycle()
-    val isBackfillingMeta by viewModel.isBackfillingMeta.collectAsStateWithLifecycle()
     val cfg = LocalVaultCustomization.current
     val glass = LocalVaultGlassStyle.current
     val screenPad = cfg.screenPaddingDp.dp
@@ -150,8 +140,6 @@ fun TimelineScreen(
     val showFab = !cfg.hiddenWidgets.contains("timeline_fab")
 
     var showImportSheet by remember { mutableStateOf(false) }
-    var showPromptReelDialog by remember { mutableStateOf(false) }
-    var promptReelInput by remember { mutableStateOf("") }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var pendingCaptureMime by remember { mutableStateOf("image/jpeg") }
     var selectionMode by remember { mutableStateOf(false) }
@@ -248,20 +236,6 @@ fun TimelineScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            enabled = !isDeleting && selectedUuids.isNotEmpty(),
-                            onClick = {
-                                val chosen = mediaItems.filter { it.uuid in selectedUuids }
-                                exitSelection()
-                                viewModel.buildReelFromSelection(chosen)
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MovieCreation,
-                                contentDescription = "Create Highlight Reel from selection",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
                             enabled = !isDeleting && mediaItems.isNotEmpty(),
                             onClick = {
                                 selectedUuids = if (selectedUuids.size == mediaItems.size) {
@@ -298,7 +272,7 @@ fun TimelineScreen(
                         .fillMaxWidth()
                         .padding(
                             horizontal = screenPad,
-                            vertical = if (cfg.headerStyle == "compact" || cfg.headerStyle == "minimal") 6.dp else 12.dp
+                            vertical = if (cfg.headerStyle == "compact" || cfg.headerStyle == "minimal") 4.dp else 8.dp
                         ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -331,7 +305,7 @@ fun TimelineScreen(
                             )
                             if (cfg.headerStyle != "minimal") {
                                 Text(
-                                    text = "$fullyProtectedCount / ${allItems.size} 3-Shield Protected",
+                                    text = "$fullyProtectedCount / ${allItems.size} Protected",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -405,12 +379,12 @@ fun TimelineScreen(
                 }
             }
 
-            // Natural AI Search Bar + Memories Studio Strip
+            // Fast Search Bar
             if (!selectionMode && allItems.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = screenPad, vertical = 4.dp),
+                        .padding(horizontal = screenPad, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -427,17 +401,8 @@ fun TimelineScreen(
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = {
                             if (searchQuery.isNotBlank()) {
-                                Row {
-                                    IconButton(onClick = { viewModel.expandSearchWithAi() }) {
-                                        Icon(
-                                            Icons.Default.AutoAwesome,
-                                            contentDescription = "Expand with Nemotron AI",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear search")
-                                    }
+                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
                                 }
                             }
                         },
@@ -446,92 +411,6 @@ fun TimelineScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-
-                if (memories.isNotEmpty()) {
-                    Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = screenPad, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "Memories & AI Reels",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(
-                                    enabled = !isBackfillingMeta,
-                                    onClick = { viewModel.backfillMetadata() },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.History,
-                                        contentDescription = "Backfill EXIF dates & GPS",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(
-                                    enabled = !isAiIndexing,
-                                    onClick = { viewModel.runAiIndexBatch(10) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.AutoAwesome,
-                                        contentDescription = "AI Index next 10 photos/videos",
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = { showPromptReelDialog = true },
-                                    shape = RoundedCornerShape(glass.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 34.dp)
-                                ) {
-                                    Text(
-                                        "Prompt Reel",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        LazyRow(
-                            contentPadding = PaddingValues(start = screenPad, end = screenPad),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(memories, key = { it.id }) { cluster ->
-                                MemoryCarouselCard(
-                                    cluster = cluster,
-                                    viewModel = viewModel,
-                                    onClick = { viewModel.openMemoryStory(cluster) }
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             // Filter Chips
@@ -539,7 +418,7 @@ fun TimelineScreen(
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = screenPad),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                 ) {
                     items(TimelineFilter.entries) { filter ->
                         FilterChip(
@@ -851,162 +730,6 @@ fun TimelineScreen(
                 }
             }
         )
-    }
-
-    if (showPromptReelDialog) {
-        AlertDialog(
-            onDismissRequest = { showPromptReelDialog = false },
-            title = { Text("AI Reel Director (Nemotron)") },
-            text = {
-                OutlinedTextField(
-                    value = promptReelInput,
-                    onValueChange = { promptReelInput = it },
-                    label = { Text("Describe your reel") },
-                    placeholder = { Text("e.g. Fast beat highlight of night rides or Goa sunset recap") },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = promptReelInput.isNotBlank(),
-                    onClick = {
-                        val p = promptReelInput.trim()
-                        showPromptReelDialog = false
-                        promptReelInput = ""
-                        viewModel.buildPromptHighlightReel(p)
-                    }
-                ) {
-                    Text("Direct Story")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPromptReelDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun MemoryCarouselCard(
-    cluster: MemoryCluster,
-    viewModel: VaultViewModel,
-    onClick: () -> Unit
-) {
-    val coverItem = remember(cluster.id) { cluster.items.firstOrNull() }
-    var coverBitmap by remember(cluster.coverUuid) { mutableStateOf<ImageBitmap?>(null) }
-    val cfg = LocalVaultCustomization.current
-    val glass = LocalVaultGlassStyle.current
-    val cardShape = RoundedCornerShape((cfg.cornerRadiusDp * 0.9f).dp)
-
-    LaunchedEffect(cluster.coverUuid) {
-        if (coverItem != null) {
-            coverBitmap = viewModel.loadThumbnail(coverItem)
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .size(width = 144.dp, height = 192.dp)
-            .clip(cardShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(0.8.dp, glass.specularBorderBrush, cardShape)
-            .clickable(onClick = onClick)
-    ) {
-        if (coverBitmap != null) {
-            Image(
-                bitmap = coverBitmap!!,
-                contentDescription = cluster.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (glass.isDark) Color(0xFF18181B) else Color(0xFFE4E4E7)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.size(34.dp)
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.25f),
-                        0.5f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.88f)
-                    )
-                )
-        )
-        Surface(
-            color = Color.Black.copy(alpha = 0.65f),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(8.dp)
-        ) {
-            Text(
-                text = when (cluster.kind) {
-                    MemoryKind.ON_THIS_DAY -> "THROWBACK"
-                    MemoryKind.BURST -> "BURST"
-                    MemoryKind.CINEMATIC_3D -> "3D"
-                    MemoryKind.TRIP -> "TRIP"
-                    else -> "MEMORY"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = PlatinumTint,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Default.PlayArrow,
-                contentDescription = "Play memory",
-                tint = Color.White,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(10.dp)
-        ) {
-            Text(
-                text = formatCompactDateLabel(cluster.dateLabel),
-                style = MaterialTheme.typography.labelSmall,
-                color = ChromeSilver,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = cluster.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 
@@ -1326,7 +1049,7 @@ private fun DateHeader(label: String, cfg: VaultCustomizationConfig) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, top = 14.dp, bottom = 8.dp),
+            .padding(start = 2.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -1364,20 +1087,6 @@ private fun groupMediaByDateHeader(items: List<MediaItemEntity>): List<Pair<Stri
             else -> fmt.format(Date(item.captureTimestamp))
         }
     }.toList()
-}
-
-private fun formatCompactDateLabel(raw: String): String {
-    // Turn verbose ranges like "Dec 18 - Dec 20, 2026" into "Dec 18–20, 2026"
-    val sameMonth = Regex("""^([A-Za-z]{3})\s+(\d{1,2})\s*[-–]\s*\1\s+(\d{1,2})(,\s*\d{4})?$""")
-    val match = sameMonth.matchEntire(raw.trim())
-    if (match != null) {
-        val month = match.groupValues[1]
-        val start = match.groupValues[2]
-        val end = match.groupValues[3]
-        val year = match.groupValues[4]
-        return "$month $start–$end$year"
-    }
-    return raw.replace(" - ", "–")
 }
 
 private fun formatDuration(durationMs: Long): String {
