@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Computer
@@ -146,11 +145,6 @@ fun SettingsPairingScreen(
     var otaKey by remember(settings.otaAccessKey) { mutableStateOf(settings.otaAccessKey) }
     var autoCheckUpdates by remember(settings.autoCheckUpdates) { mutableStateOf(settings.autoCheckUpdates) }
     val otaState by viewModel.otaState.collectAsStateWithLifecycle()
-
-    var aiEnabled by remember(settings.aiEnabled) { mutableStateOf(settings.aiEnabled) }
-    var aiBaseUrl by remember(settings.aiApiBaseUrl) { mutableStateOf(settings.aiApiBaseUrl) }
-    var aiModel by remember(settings.aiModel) { mutableStateOf(settings.aiModel) }
-    var aiApiKey by remember(settings.aiApiKey) { mutableStateOf(settings.aiApiKey) }
 
     var showPairingJsonDialog by remember { mutableStateOf(false) }
     var pairingJsonText by remember { mutableStateOf("") }
@@ -777,155 +771,79 @@ fun SettingsPairingScreen(
                     }
                 }
                 "ota" -> item(key = "section_ota") {
-                    Column(verticalArrangement = Arrangement.spacedBy(listGap)) {
-                        SectionCard(
-                            title = formatHeadingText("AI Memories (Nemotron)", cfg),
-                            icon = {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            },
-                            trailing = {
-                                VaultStatusBadge(
-                                    text = if (aiEnabled && aiApiKey.isNotBlank()) "Active" else "Off",
-                                    isHighlight = aiEnabled && aiApiKey.isNotBlank()
-                                )
-                            }
-                        ) {
-                            PolicySwitchRow(
-                                title = "Nemotron Omni Vision",
-                                subtitle = "Analyze 384px stripped thumbnails for search & reels",
-                                checked = aiEnabled,
-                                onCheckedChange = { aiEnabled = it }
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = aiBaseUrl,
-                                onValueChange = { aiBaseUrl = it },
-                                label = { Text("API Base URL", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = aiModel,
-                                onValueChange = { aiModel = it },
-                                label = { Text("Vision Model ID", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = aiApiKey,
-                                onValueChange = { aiApiKey = it },
-                                label = { Text("API Key (Encrypted)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(
-                                    onClick = { viewModel.updateAiConfig(aiEnabled, aiBaseUrl, aiModel, aiApiKey) },
-                                    shape = RoundedCornerShape(glass.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = glass.buttonHeight)
-                                ) {
-                                    Text("Save AI", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.updateAiConfig(aiEnabled, aiBaseUrl, aiModel, aiApiKey)
-                                        viewModel.testAiConnection()
-                                    },
-                                    shape = RoundedCornerShape(glass.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = glass.buttonHeight)
-                                ) {
-                                    Text("Test AI", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                    SectionCard(
+                        title = formatHeadingText("App Updates (OTA)", cfg),
+                        icon = {
+                            Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailing = {
+                            VaultStatusBadge(text = "v${BuildConfig.VERSION_NAME} • ${BuildConfig.VERSION_CODE}")
                         }
-
-                        SectionCard(
-                            title = formatHeadingText("App Updates (OTA)", cfg),
-                            icon = {
-                                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            },
-                            trailing = {
-                                VaultStatusBadge(text = "v${BuildConfig.VERSION_NAME} • ${BuildConfig.VERSION_CODE}")
-                            }
-                        ) {
-                            OutlinedTextField(
-                                value = otaUrl,
-                                onValueChange = { otaUrl = it },
-                                label = { Text("Vercel OTA URL", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                placeholder = { Text("https://maxxendata-ota.vercel.app") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = otaKey,
-                                onValueChange = { otaKey = it },
-                                label = { Text("Access Key (optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(glass.buttonRadius),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                    ) {
+                        OutlinedTextField(
+                            value = otaUrl,
+                            onValueChange = { otaUrl = it },
+                            label = { Text("OTA CDN URL (Cloudflare)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            placeholder = { Text("https://maxxendata-edge.maxxen-brain.workers.dev") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = otaKey,
+                            onValueChange = { otaKey = it },
+                            label = { Text("Access Key (optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        PolicySwitchRow(
+                            title = "Auto-Check on Launch",
+                            subtitle = "Notify when a new signed APK is published",
+                            checked = autoCheckUpdates,
+                            onCheckedChange = { autoCheckUpdates = it }
+                        )
+                        if (!otaState.error.isNullOrBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            PolicySwitchRow(
-                                title = "Auto-Check on Launch",
-                                subtitle = "Notify when a new signed APK is published",
-                                checked = autoCheckUpdates,
-                                onCheckedChange = { autoCheckUpdates = it }
-                            )
-                            if (!otaState.error.isNullOrBlank()) {
-                                Spacer(Modifier.height(6.dp))
-                                VaultStatusBadge(text = otaState.error!!, isError = true)
+                            VaultStatusBadge(text = otaState.error!!, isError = true)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = glass.buttonHeight)
+                            ) {
+                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Save OTA", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(
-                                    onClick = { viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates) },
-                                    shape = RoundedCornerShape(glass.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = glass.buttonHeight)
-                                ) {
-                                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                            OutlinedButton(
+                                enabled = !otaState.checking && !otaState.downloading,
+                                onClick = {
+                                    viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
+                                    viewModel.checkForAppUpdate(silent = false)
+                                },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = glass.buttonHeight)
+                            ) {
+                                if (otaState.checking) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp
+                                    )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Save OTA", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                OutlinedButton(
-                                    enabled = !otaState.checking && !otaState.downloading,
-                                    onClick = {
-                                        viewModel.updateOtaConfig(otaUrl, otaKey, autoCheckUpdates)
-                                        viewModel.checkForAppUpdate(silent = false)
-                                    },
-                                    shape = RoundedCornerShape(glass.buttonRadius),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = glass.buttonHeight)
-                                ) {
-                                    if (otaState.checking) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                    }
-                                    Text(if (otaState.checking) "Checking…" else "Check Update", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                Text(if (otaState.checking) "Checking…" else "Check Update", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
