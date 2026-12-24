@@ -752,8 +752,8 @@ class VaultRepository(
             var sourceLabel = ""
 
             var pcPayload: com.example.data.network.CompanionTimelineResponse? = null
-            // Tier 1: Windows PC (LAN / Tailscale)
-            if (settings.isPcConfigured) {
+            // Tier 1: Windows PC (LAN / Tailscale) — skip instantly if circuit breaker is open
+            if (settings.isPcConfigured && !isPcCircuitOpen()) {
                 if (settings.aiApiKey.isBlank()) {
                     pcClient.fetchAiConfig(settings.pcServerUrl, settings.pcAuthToken).getOrNull()?.let { remoteAi ->
                         prefs.aiEnabled = remoteAi.aiEnabled
@@ -766,6 +766,8 @@ class VaultRepository(
                 if (pcPayload != null) {
                     markPcReachable()
                     sourceLabel = "PC D:\\"
+                } else {
+                    markPcUnreachable()
                 }
             }
             // Tier 2: Cloudflare Edge D1 (permanent free global edge fallback)
@@ -1035,6 +1037,18 @@ class VaultRepository(
                             markPcUnreachable()
                         }
                     }
+                    // Tier 2: Cloudflare Edge Cache (warm HTTP/2 encrypted thumb cache — way faster than direct HF S3)
+                    if (!fetched && item.hfSynced && settings.isEdgeConfigured) {
+                        val res = pcClient.downloadObject(
+                            settings.edgeServerUrl,
+                            settings.edgeAuthToken,
+                            "api/thumbs/${item.dedupId}",
+                            thumbFile
+                        )
+                        if (res.isSuccess && thumbFile.exists() && thumbFile.length() > 0L) {
+                            fetched = true
+                        }
+                    }
                     if (!fetched && item.hfSynced && settings.isHfConfigured) {
                         val hfCfg = HfS3Config(
                             endpoint = settings.hfEndpoint,
@@ -1081,6 +1095,18 @@ class VaultRepository(
                             downloaded = true
                         } else {
                             markPcUnreachable()
+                        }
+                    }
+                    // Tier 2: Cloudflare Edge streaming proxy (warm HTTP/2)
+                    if (!downloaded && item.hfSynced && settings.isEdgeConfigured) {
+                        val res = pcClient.downloadObject(
+                            settings.edgeServerUrl,
+                            settings.edgeAuthToken,
+                            "api/blobs/${item.dedupId}",
+                            blobFile
+                        )
+                        if (res.isSuccess && blobFile.exists() && blobFile.length() > 0L) {
+                            downloaded = true
                         }
                     }
                     if (!downloaded && item.hfSynced && settings.isHfConfigured) {
