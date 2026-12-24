@@ -256,3 +256,19 @@ jobs:
           files: |
             ota_out/MAXXENDATA-v${{ env.APP_VERSION_NAME }}.apk
             ota_out/release-meta.json
+
+      - name: Mirror APK to Cloudflare OTA CDN
+        continue-on-error: true
+        run: |
+          ENDPOINT="https://maxxendata-edge.maxxen-brain.workers.dev/api/ota/sync?platform=android"
+          for i in $(seq 1 25); do
+            RESP=$(curl -sS --max-time 60 -X POST "$ENDPOINT" || true)
+            echo "Step $i: $RESP"
+            STATUS=$(python3 -c 'import json,sys; d=sys.argv[1]; print(json.loads(d).get("status","") if d.strip().startswith("{") else "")' "$RESP" || true)
+            if [ "$STATUS" = "ready" ]; then
+              echo "Android APK is now READY on Cloudflare OTA CDN!"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Cloudflare mirror still syncing; 5-min Cron Trigger will finish it automatically."

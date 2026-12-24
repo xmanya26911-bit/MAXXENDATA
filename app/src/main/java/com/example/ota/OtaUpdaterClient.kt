@@ -14,10 +14,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
 
 @JsonClass(generateAdapter = true)
 data class OtaReleaseInfo(
@@ -29,7 +31,9 @@ data class OtaReleaseInfo(
     val tagName: String = "",
     val releaseNotes: String = "",
     val publishedAt: String = "",
-    val downloadUrl: String
+    val downloadUrl: String,
+    val cdnProvider: String = "",
+    val mirrorStatus: String = ""
 )
 
 sealed class OtaCheckResult {
@@ -46,15 +50,20 @@ class OtaUpdaterClient {
     private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val releaseAdapter = moshi.adapter(OtaReleaseInfo::class.java)
 
+    private val sharedPool = ConnectionPool(4, 2, TimeUnit.MINUTES)
+
     private val apiClient = OkHttpClient.Builder()
+        .connectionPool(sharedPool)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
     private val downloadClient = OkHttpClient.Builder()
+        .connectionPool(sharedPool)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .followRedirects(true)
+        .retryOnConnectionFailure(true)
         .build()
 
     private fun normalizeBaseUrl(rawUrl: String): String {
@@ -125,8 +134,9 @@ class OtaUpdaterClient {
                 var received = 0L
 
                 body.byteStream().use { input ->
-                    FileOutputStream(tmpFile).use { output ->
-                        val buffer = ByteArray(64 * 1024)
+                    BufferedOutputStream(FileOutputStream(tmpFile), 256 * 1024).use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        var lastPct = -1
                         var read: Int
                         while (input.read(buffer).also { read = it } != -1) {
                             if (read > 0) {
@@ -134,10 +144,15 @@ class OtaUpdaterClient {
                                 digest.update(buffer, 0, read)
                                 received += read
                                 if (expectedTotal > 0L) {
-                                    onProgress(((received * 100L) / expectedTotal).toInt().coerceIn(1, 99))
+                                    val pct = ((received * 100L) / expectedTotal).toInt().coerceIn(1, 99)
+                                    if (pct != lastPct) {
+                                        lastPct = pct
+                                        onProgress(pct)
+                                    }
                                 }
                             }
                         }
+                        output.flush()
                     }
                 }
 
