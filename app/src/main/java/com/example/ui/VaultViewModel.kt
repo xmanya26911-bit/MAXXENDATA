@@ -541,6 +541,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         _statusBanner.value = "Saved Windows PC Vault configuration"
     }
 
+    fun updateEdgeConfig(edgeUrl: String, edgeToken: String, renderBackupUrl: String) {
+        prefs.edgeServerUrl = edgeUrl
+        if (edgeToken.isNotBlank()) prefs.edgeAuthToken = edgeToken
+        prefs.renderBackupUrl = renderBackupUrl
+        refreshSettingsAndStorage()
+        _statusBanner.value = "Saved Cloudflare Edge D1 & Render Backup settings"
+    }
+
     fun updateHfConfig(
         endpoint: String,
         bucket: String,
@@ -608,6 +616,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             _statusBanner.value = res.fold(
                 onSuccess = { it },
                 onFailure = { "PC test failed: ${it.message}" }
+            )
+        }
+    }
+
+    fun testEdgeConnection() {
+        viewModelScope.launch {
+            val res = repo.testEdgeConnection()
+            _statusBanner.value = res.fold(
+                onSuccess = { it },
+                onFailure = { "Edge D1 test failed: ${it.message}" }
             )
         }
     }

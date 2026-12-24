@@ -115,6 +115,9 @@ fun SettingsPairingScreen(
     // Local editable states synced when QR pairing updates settings
     var pcUrl by remember(settings.pcServerUrl) { mutableStateOf(settings.pcServerUrl) }
     var pcToken by remember(settings.pcAuthToken) { mutableStateOf(settings.pcAuthToken) }
+    var edgeUrl by remember(settings.edgeServerUrl) { mutableStateOf(settings.edgeServerUrl) }
+    var edgeToken by remember(settings.edgeAuthToken) { mutableStateOf(settings.edgeAuthToken) }
+    var renderBackupUrl by remember(settings.renderBackupUrl) { mutableStateOf(settings.renderBackupUrl) }
     var offlineThreshold by remember(settings.pcOfflineThresholdMinutes) {
         mutableFloatStateOf(settings.pcOfflineThresholdMinutes.toFloat())
     }
@@ -521,6 +524,72 @@ fun SettingsPairingScreen(
                                     .testTag("test_pc_button")
                             ) {
                                 Text("Test PC", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Cloudflare Edge D1 & Render Backup (Auto Fallback)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Falls back automatically: PC LAN → Edge D1 → Render Backup → HF S3.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = edgeUrl,
+                            onValueChange = { edgeUrl = it },
+                            label = { Text("Cloudflare Edge D1 URL", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            placeholder = { Text("https://maxxendata-edge.maxxen-brain.workers.dev") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = edgeToken,
+                            onValueChange = { edgeToken = it },
+                            label = { Text("Edge Companion Token", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = renderBackupUrl,
+                            onValueChange = { renderBackupUrl = it },
+                            label = { Text("Render Backup URL (optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            placeholder = { Text("https://maxxendata-backup.onrender.com") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(glass.buttonRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { viewModel.updateEdgeConfig(edgeUrl, edgeToken, renderBackupUrl) },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = glass.buttonHeight)
+                            ) {
+                                Text("Save Edge", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.testEdgeConnection() },
+                                shape = RoundedCornerShape(glass.buttonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = glass.buttonHeight)
+                            ) {
+                                Text("Test Edge", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
