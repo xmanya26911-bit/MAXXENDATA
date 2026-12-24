@@ -37,7 +37,10 @@ import com.example.storage.StorageBreakdown
 import com.example.storage.VaultCustomizationConfig
 import com.example.storage.VaultSettingsSnapshot
 import com.example.storage.VaultStorageManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -54,6 +58,7 @@ import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 
 data class HybridSyncSummary(
@@ -91,6 +96,18 @@ class VaultRepository(
 ) {
 
     private val syncMutex = Mutex()
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlightThumbs = ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
+
+    // Circuit breaker: avoid stalling 3-5s per thumbnail when PC server is unreachable
+    @Volatile
+    private var pcDownUntilMs: Long = 0L
+
+    private fun isPcCircuitOpen(): Boolean = System.currentTimeMillis() < pcDownUntilMs
+    private fun markPcReachable() { pcDownUntilMs = 0L }
+    private fun markPcUnreachable() { pcDownUntilMs = System.currentTimeMillis() + 60_000L }
+
+    fun resetPcCircuitBreaker() { pcDownUntilMs = 0L }
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -165,6 +182,10 @@ class VaultRepository(
     }
 
     fun lockVault() {
+        for (deferred in inFlightThumbs.values) {
+            deferred.cancel()
+        }
+        inFlightThumbs.clear()
         storageManager.purgeStaging()
         sessionManager.lock()
     }
@@ -279,8 +300,8 @@ class VaultRepository(
                                     mxdFile = mxdFile,
                                     thumbFile = thumbFile
                                 ) { pct ->
-                                    // Lightweight progress update
-                                    kotlinx.coroutines.runBlocking {
+                                    // Non-blocking progress update (avoids stalling IO threads)
+                                    bgScope.launch {
                                         vaultDao.updateUploadProgress(item.uuid, pct)
                                     }
                                 }
@@ -880,7 +901,29 @@ class VaultRepository(
         }
     }
 
-    suspend fun getOrFetchDecryptedThumbnail(item: MediaItemEntity): ImageBitmap? =
+    suspend fun getOrFetchDecryptedThumbnail(item: MediaItemEntity): ImageBitmap? {
+        sessionManager.getCachedThumbnail(item.uuid)?.let { return it }
+        // Coalesce concurrent requests for the same tile so we never download/decrypt twice
+        val existing = inFlightThumbs[item.uuid]
+        if (existing != null && existing.isActive) {
+            return existing.await()
+        }
+        val deferred = bgScope.async {
+            try {
+                loadDecryptedThumbnailInternal(item)
+            } finally {
+                inFlightThumbs.remove(item.uuid)
+            }
+        }
+        val prev = inFlightThumbs.putIfAbsent(item.uuid, deferred)
+        if (prev != null && prev.isActive) {
+            deferred.cancel()
+            return prev.await()
+        }
+        return deferred.await()
+    }
+
+    private suspend fun loadDecryptedThumbnailInternal(item: MediaItemEntity): ImageBitmap? =
         withContext(Dispatchers.IO) {
             sessionManager.getCachedThumbnail(item.uuid)?.let { return@withContext it }
             val masterKey = sessionManager.getMasterKeyCopy() ?: return@withContext null
@@ -889,13 +932,19 @@ class VaultRepository(
                 if (!thumbFile.exists() || thumbFile.length() == 0L) {
                     val settings = prefs.snapshot()
                     var fetched = false
-                    if (item.pcSynced && settings.isPcConfigured) {
-                        fetched = pcClient.downloadObject(
+                    if (item.pcSynced && settings.isPcConfigured && !isPcCircuitOpen()) {
+                        val res = pcClient.downloadObject(
                             settings.pcServerUrl,
                             settings.pcAuthToken,
                             "api/thumbs/${item.dedupId}",
                             thumbFile
-                        ).isSuccess && thumbFile.exists() && thumbFile.length() > 0L
+                        )
+                        if (res.isSuccess && thumbFile.exists() && thumbFile.length() > 0L) {
+                            markPcReachable()
+                            fetched = true
+                        } else if (res.isFailure) {
+                            markPcUnreachable()
+                        }
                     }
                     if (!fetched && item.hfSynced && settings.isHfConfigured) {
                         val hfCfg = HfS3Config(
@@ -931,15 +980,18 @@ class VaultRepository(
                 if (!blobFile.exists()) {
                     val settings = prefs.snapshot()
                     var downloaded = false
-                    if (item.pcSynced && settings.isPcConfigured) {
-                        if (pcClient.downloadObject(
-                                settings.pcServerUrl,
-                                settings.pcAuthToken,
-                                "api/blobs/${item.dedupId}",
-                                blobFile
-                            ).isSuccess
-                        ) {
+                    if (item.pcSynced && settings.isPcConfigured && !isPcCircuitOpen()) {
+                        val res = pcClient.downloadObject(
+                            settings.pcServerUrl,
+                            settings.pcAuthToken,
+                            "api/blobs/${item.dedupId}",
+                            blobFile
+                        )
+                        if (res.isSuccess) {
+                            markPcReachable()
                             downloaded = true
+                        } else {
+                            markPcUnreachable()
                         }
                     }
                     if (!downloaded && item.hfSynced && settings.isHfConfigured) {
