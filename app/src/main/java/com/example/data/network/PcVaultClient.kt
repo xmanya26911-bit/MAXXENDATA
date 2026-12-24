@@ -6,6 +6,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -151,17 +152,28 @@ class PcVaultClient {
     private val aiConfigAdapter = moshi.adapter(CompanionAiConfigPayload::class.java)
     private val aiSyncReqAdapter = moshi.adapter(CompanionAiSyncRequest::class.java)
 
+    private val sharedPool = ConnectionPool(8, 5, TimeUnit.MINUTES)
+
     private val discoveryClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
+        .connectionPool(sharedPool)
+        .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val transferClient = OkHttpClient.Builder()
-        .connectTimeout(6, TimeUnit.SECONDS)
+        .connectionPool(sharedPool)
+        .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
+
+    @Volatile
+    private var lastTimelineEtag: String? = null
+    @Volatile
+    private var lastTimelineCache: CompanionTimelineResponse? = null
 
     private fun normalizeBaseUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim().trimEnd('/')
@@ -376,18 +388,30 @@ class PcVaultClient {
     ): Result<CompanionTimelineResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val url = "${normalizeBaseUrl(baseUrl)}/api/companion/timeline"
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(url)
                 .get()
                 .withAuth(authToken)
-                .build()
-            transferClient.newCall(req).execute().use { resp ->
+            val prevEtag = lastTimelineEtag
+            val prevCache = lastTimelineCache
+            if (!prevEtag.isNullOrBlank() && prevCache != null) {
+                reqBuilder.header("If-None-Match", prevEtag)
+            }
+            transferClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code == 304 && prevCache != null) {
+                    return@runCatching prevCache
+                }
                 if (!resp.isSuccessful) {
                     error("PC timeline fetch failed: HTTP ${resp.code}")
                 }
                 val raw = resp.body?.string().orEmpty()
                 val parsed = if (raw.isNotBlank()) timelineRespAdapter.fromJson(raw) else null
-                parsed ?: CompanionTimelineResponse()
+                val result = parsed ?: CompanionTimelineResponse()
+                resp.header("ETag")?.let { etag ->
+                    lastTimelineEtag = etag
+                    lastTimelineCache = result
+                }
+                result
             }
         }
     }

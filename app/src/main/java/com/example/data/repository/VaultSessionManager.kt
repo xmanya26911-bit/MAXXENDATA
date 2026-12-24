@@ -18,7 +18,15 @@ class VaultSessionManager {
     private val _isUnlocked = MutableStateFlow(false)
     val isUnlocked: StateFlow<Boolean> = _isUnlocked.asStateFlow()
 
-    private val thumbCache = object : LruCache<String, ImageBitmap>(120) {}
+    private val thumbCache = object : LruCache<String, ImageBitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(16_384, 65_536)
+    ) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int {
+            return ((value.width.toLong() * value.height.toLong() * 4L) / 1024L)
+                .toInt()
+                .coerceAtLeast(1)
+        }
+    }
 
     @Synchronized
     fun unlock(derivedMasterKey: ByteArray) {
