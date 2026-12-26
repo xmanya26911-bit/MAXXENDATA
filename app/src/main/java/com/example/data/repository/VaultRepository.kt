@@ -729,18 +729,30 @@ class VaultRepository(
         )
     }
 
+    @Volatile
+    private var lastEdgeMetaSyncAt: Long = 0L
+
     private suspend fun syncPhoneMetadataToEdgeInternal(settings: VaultSettingsSnapshot): Int {
         if (!settings.isEdgeConfigured) return 0
         return runCatching {
-            val allLocal = vaultDao.getAllMediaOnce().map { entityToCompanionItem(it) }
-            val pushed = if (allLocal.isNotEmpty()) {
+            val since = lastEdgeMetaSyncAt
+            val allLocal = vaultDao.getAllMediaOnce()
+            val changed = if (since <= 0L) {
+                allLocal
+            } else {
+                allLocal.filter {
+                    it.importedAt >= since || (it.aiIndexedAt ?: 0L) >= since
+                }
+            }
+            val now = System.currentTimeMillis()
+            val pushed = if (changed.isNotEmpty()) {
                 pcClient.pushCompanionItemsUpsert(
                     baseUrl = settings.edgeServerUrl,
                     authToken = settings.edgeAuthToken,
-                    items = allLocal
+                    items = changed.map { entityToCompanionItem(it) }
                 ).getOrDefault(0)
             } else 0
-            pcClient.triggerHfSyncOnEdge(settings.edgeServerUrl, settings.edgeAuthToken)
+            lastEdgeMetaSyncAt = now
             pushed
         }.getOrDefault(0)
     }

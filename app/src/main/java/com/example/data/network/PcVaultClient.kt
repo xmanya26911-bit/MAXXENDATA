@@ -184,10 +184,8 @@ class PcVaultClient {
         .retryOnConnectionFailure(true)
         .build()
 
-    @Volatile
-    private var lastTimelineEtag: String? = null
-    @Volatile
-    private var lastTimelineCache: CompanionTimelineResponse? = null
+    private val timelineCacheByUrl = java.util.concurrent.ConcurrentHashMap<String, Pair<String, CompanionTimelineResponse>>()
+    private val profileCacheByUrl = java.util.concurrent.ConcurrentHashMap<String, Pair<String, CompanionProfilePayload>>()
 
     private fun normalizeBaseUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim().trimEnd('/')
@@ -401,19 +399,19 @@ class PcVaultClient {
         authToken: String
     ): Result<CompanionTimelineResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/timeline"
+            val normalizedBase = normalizeBaseUrl(baseUrl)
+            val url = "$normalizedBase/api/companion/timeline"
             val reqBuilder = Request.Builder()
                 .url(url)
                 .get()
                 .withAuth(authToken)
-            val prevEtag = lastTimelineEtag
-            val prevCache = lastTimelineCache
-            if (!prevEtag.isNullOrBlank() && prevCache != null) {
-                reqBuilder.header("If-None-Match", prevEtag)
+            val prevEntry = timelineCacheByUrl[normalizedBase]
+            if (prevEntry != null && prevEntry.first.isNotBlank()) {
+                reqBuilder.header("If-None-Match", prevEntry.first)
             }
             transferClient.newCall(reqBuilder.build()).execute().use { resp ->
-                if (resp.code == 304 && prevCache != null) {
-                    return@runCatching prevCache
+                if (resp.code == 304 && prevEntry != null) {
+                    return@runCatching prevEntry.second
                 }
                 if (!resp.isSuccessful) {
                     error("PC timeline fetch failed: HTTP ${resp.code}")
@@ -422,8 +420,7 @@ class PcVaultClient {
                 val parsed = if (raw.isNotBlank()) timelineRespAdapter.fromJson(raw) else null
                 val result = parsed ?: CompanionTimelineResponse()
                 resp.header("ETag")?.let { etag ->
-                    lastTimelineEtag = etag
-                    lastTimelineCache = result
+                    timelineCacheByUrl[normalizedBase] = etag to result
                 }
                 result
             }
@@ -468,16 +465,27 @@ class PcVaultClient {
         authToken: String
     ): Result<CompanionProfilePayload> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "${normalizeBaseUrl(baseUrl)}/api/companion/profile"
-            val req = Request.Builder()
+            val normalizedBase = normalizeBaseUrl(baseUrl)
+            val url = "$normalizedBase/api/companion/profile"
+            val reqBuilder = Request.Builder()
                 .url(url)
                 .get()
                 .withAuth(authToken)
-                .build()
-            discoveryClient.newCall(req).execute().use { resp ->
+            val prevEntry = profileCacheByUrl[normalizedBase]
+            if (prevEntry != null && prevEntry.first.isNotBlank()) {
+                reqBuilder.header("If-None-Match", prevEntry.first)
+            }
+            discoveryClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code == 304 && prevEntry != null) {
+                    return@runCatching prevEntry.second
+                }
                 if (!resp.isSuccessful) error("PC profile fetch failed: HTTP ${resp.code}")
                 val raw = resp.body?.string().orEmpty()
-                profileAdapter.fromJson(raw) ?: CompanionProfilePayload()
+                val result = profileAdapter.fromJson(raw) ?: CompanionProfilePayload()
+                resp.header("ETag")?.let { etag ->
+                    profileCacheByUrl[normalizedBase] = etag to result
+                }
+                result
             }
         }
     }
